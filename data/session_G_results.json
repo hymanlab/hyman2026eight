@@ -1,0 +1,8 @@
+{
+  "max_rho_star": 0.44900675902917436,
+  "max_rho_alpha": 0.6923086923076923,
+  "max_rho_N": 10000,
+  "threshold": 0.51,
+  "margin": 0.060993240970825646,
+  "bound_holds": true
+}

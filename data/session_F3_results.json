@@ -1,0 +1,9 @@
+{
+  "lambda_null_min": -7.708184084077987,
+  "lambda_null_max": 8.027360951368962,
+  "n_neg_in_null": 19,
+  "n_pos_in_null": 157,
+  "lambda_pos_restricted_min": 529.1523039900376,
+  "cross_term_norm": 35.07381531805512,
+  "null_is_PSD": false
+}

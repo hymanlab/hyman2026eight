@@ -1,0 +1,20 @@
+{
+  "cmi_exact_bits": 3.3745746934666505e-05,
+  "n_positive": 760,
+  "n_negative": 40,
+  "n_zero": 100,
+  "lambda_max": 3253.0445324411135,
+  "lambda_2": 3249.567126067406,
+  "lambda_min_negative": -7.846043098921728,
+  "lambda_max_negative": -4.503832800879243e-08,
+  "C_sharp": 1626.5222662205567,
+  "dist_P_to_Markov": 0.00032606552620342567,
+  "H_diff_spectral_norm": 55.38317589082444,
+  "equidist_dim": 30,
+  "equidist_lambda_min": 686.9767045750164,
+  "equidist_lambda_max": 2025.4355959636202,
+  "markov_lambda_min_equidist": 686.9964463259558,
+  "margin_strategy_C": 681.1476322535233,
+  "all_equidist_quad_positive": true,
+  "max_neg_projection": 0.3349713508407125
+}

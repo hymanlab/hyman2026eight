@@ -1,0 +1,43 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "Why Eight Percent of Benford Sequences Never Converge"
+type: software
+authors:
+  - given-names: James M.
+    family-names: Hyman
+    email: mhyman@tulane.edu
+    affiliation: Tulane University
+    orcid: "https://orcid.org/0000-0001-5247-5794"
+date-released: "2026-03-17"
+version: "1.0.0"
+license: MIT
+repository-code: "https://github.com/machyman/hyman2026eight"
+url: "https://github.com/machyman/hyman2026eight"
+keywords:
+  - benford-law
+  - digit-distribution
+  - continued-fractions
+  - conditional-mutual-information
+  - equidistribution
+  - number-theory
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.XXXXXXX"
+    description: "Zenodo archive DOI (placeholder — replace after deposit)"
+  - type: other
+    value: "arXiv:XXXX.XXXXX"
+    description: "arXiv preprint (placeholder — replace after posting)"
+preferred-citation:
+  type: article
+  title: "Why Eight Percent of Benford Sequences Never Converge"
+  authors:
+    - given-names: James M.
+      family-names: Hyman
+  journal: "Journal of Number Theory"
+  year: 2026
+  doi: "10.1016/j.jnt.2026.XX.XXX"
+  keywords:
+    - "11K16"
+    - "11A63"
+    - "94A17"
+    - "11J70"

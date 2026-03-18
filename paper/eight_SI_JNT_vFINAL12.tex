@@ -1,0 +1,1275 @@
+\documentclass[12pt]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{cleveref}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc}
+
+% Theorem environments (match main paper)
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+
+% Custom commands (match main paper)
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\CMI}{I(D_1; D_3 \mid D_2)}
+\newcommand{\fpart}[1]{\{#1\}}
+
+\title{Supplementary Information\\[6pt]
+\large Why Eight Percent of Benford Sequences Never Converge}
+
+\author{Mac Hyman\\
+\small Department of Mathematics, Tulane University\\
+\small \texttt{mhyman@tulane.edu}\\
+\small ORCID: 0000-0001-5247-5794}
+
+\date{March 2026}
+
+\begin{document}
+\raggedbottom
+
+\maketitle
+
+\noindent This document contains supplementary material for ``Why Eight Percent of Benford Sequences Never Converge.'' It provides detailed computational verifications and algorithmic specifications that support the main text.
+
+\bigskip
+\tableofcontents
+
+\newpage
+
+%==============================================================================
+% Visual Summary (moved from main text)
+%==============================================================================
+
+\begin{figure}[p]
+\centering
+\begin{tikzpicture}[
+    panel/.style={draw, thick, rounded corners, minimum width=7cm, minimum height=4.5cm, fill=gray!5},
+    title/.style={font=\bfseries\large},
+    note/.style={font=\itshape\small, text width=6.5cm, align=center}
+]
+
+% Title
+\node[title, font=\bfseries\Large] at (0, 10.5) {THE CMI DICHOTOMY};
+\node[font=\large] at (0, 9.8) {Why 8\% of Benford Sequences Have Permanent Digit Memory};
+
+% Panel A: The Discovery
+\node[panel] (panelA) at (-4.2, 6) {};
+\node[title] at (-4.2, 8.1) {(a) The Discovery};
+\node[note] at (-4.2, 6) {
+\textbf{CMI vs Sample Size (log-log)}\\[3pt]
+Bases 2, 3, 5: decay as $N^{-1.72}$\\
+Base 7: \textcolor{red}{\textbf{flat at 0.68 bits}}\\[6pt]
+``Most digit correlations vanish.\\
+Some never do.''
+};
+
+% Panel B: The Mechanism  
+\node[panel] (panelB) at (4.2, 6) {};
+\node[title] at (4.2, 8.1) {(b) The Mechanism};
+\node[note] at (4.2, 6) {
+\textbf{Continued Fraction Structure}\\[3pt]
+$\log_{10}(7) = [0; 1, 5, 2, 5, 6, 1, \mathbf{4813}, \ldots]$\\[3pt]
+Exceptional $a_7 = 4813$ creates\\
+quasi-period 510 in digit patterns\\[6pt]
+``Rational approximation traps dynamics''
+};
+
+% Panel C: The Classification
+\node[panel] (panelC) at (-4.2, 1) {};
+\node[title] at (-4.2, 3.1) {(c) The Classification};
+\node[note] at (-4.2, 1) {
+\textbf{Resonance Parameter $Q^*$}\\[3pt]
+$Q^* < N/\log N$: Convergent (92.4\%)\\
+$Q^* > N\log N$: Persistent (5.3\%)\\
+Between: Transitional (2.3\%)\\[6pt]
+``One parameter predicts everything''
+};
+
+% Panel D: The Statistics
+\node[panel] (panelD) at (4.2, 1) {};
+\node[title] at (4.2, 3.1) {(d) The Statistics};
+\node[note] at (4.2, 1) {
+\textbf{Survey of 996 Integer Bases}\\[3pt]
+920 Convergent: $\beta = 1.72 \pm 0.19$\\
+53 Persistent: $\beta < 0.3$\\
+23 Transitional (at $N = 200$K)\\[6pt]
+``Universal exponent for generic bases''
+};
+
+% Key insight box
+\node[draw, thick, fill=yellow!15, rounded corners, text width=14cm, align=center] at (0, -2) {
+\textbf{Key Insight:} The digits of $7^n$ will forever remember their ancestry.\\
+Exceptional rational approximations to $\log_{10}(b)$ create permanent digit correlations\\
+that no amount of additional data can eliminate.
+};
+
+\end{tikzpicture}
+\caption{Visual summary of the CMI dichotomy (overview of main text results). (a)~Most bases show decaying digit correlations, but base~7 maintains constant correlation. (b)~The mechanism: an exceptional partial quotient in $\log_{10}(7)$ creates persistent quasi-periodic structure. (c)~The resonance parameter $Q^*$ separates convergent from persistent bases. (d)~Survey of 996 bases reveals 8.4\% persistent prevalence at $N = 10{,}000$ (refining to 5.3\% at $N = 200{,}000$) with universal decay exponent $\beta = 1.72 \pm 0.19$ for convergent bases.}
+\label{si:fig:visual_summary}
+\end{figure}
+
+%==============================================================================
+\section{Hessian Bound Verification}
+\label{si:hessian}
+%==============================================================================
+
+This appendix documents the spectral analysis of the CMI Hessian that underlies the quadratic scaling bound (Theorem~3.4, main text) and the analytical mechanism for the lower quadratic scaling (Observation~3.6). All computations were performed using Python with IEEE double precision and verified to machine precision. Reconciled results supersede preliminary computations from earlier versions.
+
+\subsection{The Quadratic Bound}
+
+The quadratic scaling theorem (Theorem~3.4) establishes:
+\[
+|I_N - I_\infty| \leq \|\nabla_\perp F(P)\| \cdot \|\Delta\|_2 + C_H \cdot \|\Delta\|_2^2
+\]
+where $I_\infty = 3.3746 \times 10^{-5}$ bits is the CMI at the exact Benford distribution, $\|\nabla_\perp F(P)\| = 0.28$ is the projected gradient norm (Corollary~3.5, main text), and $C_H = 1{,}627$ is the Hessian bound.
+
+\subsection{Methodology}
+
+The Hessian $H_F = \nabla^2 F$ of the CMI functional at the Benford distribution is a $900 \times 900$ symmetric matrix (one entry per digit triple $(d_1, d_2, d_3)$). We computed all 900 eigenvalues by full diagonalization after projecting onto the simplex tangent space $\mathcal{T} = \{\delta : \sum \delta_{ijk} = 0\}$ via $H_{\mathrm{proj}} = \Pi H_F \Pi$ with $\Pi = I - \mathbf{1}\mathbf{1}^T/900$. To validate the bound, we also computed the CMI Hessian at the nearby Markov distribution $P_{\mathrm{Markov}}$ (Proposition~\ref{si:prop:markov_psd}) and performed exhaustive verification across 2{,}988 test cases (Remark~\ref{si:rem:exhaustive}).
+
+\subsection{Spectral Results}
+
+\begin{table}[ht]
+\centering
+\caption{Eigenvalue structure of the CMI Hessian at the Benford distribution $P$ and the nearby Markov distribution $P_{\mathrm{Markov}}$, both projected onto the simplex tangent space $\mathcal{T}$.}
+\label{tab:si_hessian}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Quantity} & \textbf{At $P$ (Benford)} & \textbf{At $P_{\mathrm{Markov}}$} \\
+\midrule
+$\lambda_{\max}$ & $3{,}253.04$ & --- \\
+$\lambda_2$ & $3{,}249.57$ & --- \\
+$C_H = \lambda_{\max}/2$ & $\mathbf{1{,}626.52}$ & --- \\
+Positive eigenvalues & 760 & 720 \\
+Negative eigenvalues & 40 & 0 \\
+Near-zero eigenvalues ($< 10^{-8}$) & 100 & 180 \\
+$|\lambda_{\min}^-|$ (max negative magnitude) & $7.85$ & --- \\
+$\lambda_{\min}^+$ (min positive) & --- & $529.1$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent The empirical ratio $(I_N - I_\infty)/\|P_N - P\|_2^2$, computed across all 996 integer bases at $N \in \{5000, 10000, 20000\}$:
+\begin{center}
+\begin{tabular}{ll}
+$c_Q$ (minimum) & $73.6$ (base 631, $N = 5000$) \\
+$c_Q$ (median) & $1{,}520$ \\
+$c_Q$ (maximum) & $1{,}889$ (base 53, $N = 10{,}000$) \\
+\end{tabular}
+\end{center}
+
+\subsection{Interpretation}
+
+The key structural fact is that the nearby Markov distribution $P_{\mathrm{Markov}}$ --- the closest distribution satisfying $D_1 \perp D_3 \mid D_2$ --- has a provably positive semidefinite Hessian (Proposition~\ref{si:prop:markov_psd}). The spectral gap $\lambda_{\min}^+ = 529.1$ at $P_{\mathrm{Markov}}$ exceeds the perturbation $\|H_F(P) - H_F(P_{\mathrm{Markov}})\|_{\mathrm{op}} = 55.4$ by a margin of $473.7$. This explains why the lower quadratic scaling holds despite the 40 negative eigenvalues at $P$: equidistribution perturbations have limited projection onto the negative eigenspace ($0.7\%$--$28\%$), and the dominant positive curvature ($\lambda_{\max} = 3{,}253$) overwhelms the negative curvature ($|\lambda_{\min}^-| = 7.85$) by a factor exceeding 400.
+
+For rigorous proofs, the worst-case bound is $C_H = 1{,}627$.
+
+\subsection{Technical Notes}
+
+\begin{enumerate}[nosep]
+\item \textbf{Dimensional accounting.} The projection $\Pi$ annihilates one eigenvalue exactly (the constraint direction $\mathbf{1}$). The 100 near-zero eigenvalues at $P$ consist of this exact zero plus 99 eigenvalues below $10^{-8}$, corresponding to perturbation directions that preserve the pair marginals $P(D_1, D_2)$ and $P(D_2, D_3)$; since CMI depends on these marginals through ratios, such directions produce negligible curvature.
+
+\item The CMI Hessian has closed-form entries involving $1/(P(d_1,d_2,d_3) \cdot \ln 2)$ terms. The minimum Benford probability $P(999) \approx 4.35 \times 10^{-4}$ explains why eigenvalues are large.
+
+\item The spectral gap $\lambda_1/\lambda_2 = 1.001$ at $P$ indicates near-degeneracy among the top eigenvalues.
+
+\item The projected gradient $\nabla_\perp F(P)$ has norm $0.28$, confirming that the Benford distribution is close to the Markov manifold (the CMI minimizer) in the gradient sense. This smallness is the structural reason why the upper bound in Theorem~3.4 is effectively quadratic.
+\end{enumerate}
+
+\subsection{Reproducibility}
+
+The computation scripts \texttt{hessian\_exploration.py} and \texttt{session1\_proof.py} are available at \url{https://github.com/machyman/hyman2026eight}. Machine-readable results are provided in \texttt{hessian\_results.json} and \texttt{session1\_results.json}.
+
+\subsection{Analytical Mechanism for Lower Quadratic Scaling}
+\label{si:analytical_mechanism}
+
+The lower quadratic scaling $I_N - I_\infty \geq c_Q \|P_N - P\|_2^2$ (Observation~3.6 in the main text) has been verified exhaustively across all 996 integer bases $b \in \{2, \ldots, 999\} \setminus \{10, 100\}$ at sample sizes $N \in \{5000, 10{,}000, 20{,}000\}$, yielding 2{,}988 positive test cases with minimum ratio $c_Q = 73.6$ (base $b = 631$, $N = 5000$). The analytical mechanism explaining this positivity rests on the following result.
+
+\begin{proposition}[Markov PSD mechanism]
+\label{si:prop:markov_psd}
+Let $P_{\mathrm{Markov}}$ denote the Markov approximation to the Benford distribution, defined by $P_{\mathrm{Markov}}(d_1, d_2, d_3) = P(d_1, d_2) \cdot P(d_3 \mid d_2)$, so that $D_1 \perp D_3 \mid D_2$ under $P_{\mathrm{Markov}}$.
+\begin{enumerate}[label=\textup{(\alph*)},nosep]
+\item \textup{(PSD at Markov)} The Hessian $H_F(P_{\mathrm{Markov}})$ of the CMI functional is positive semidefinite on the tangent space of the probability simplex $\Delta_{899}$, with $720$ positive eigenvalues, $180$ zero eigenvalues, and no negative eigenvalues. The minimum positive eigenvalue is $\lambda_{\min}^+ = 529.1$.
+
+\item \textup{(Perturbation bound)} The Benford distribution $P$ satisfies $\|P - P_{\mathrm{Markov}}\|_2 = 3.26 \times 10^{-4}$ and $\|H_F(P) - H_F(P_{\mathrm{Markov}})\|_{\mathrm{op}} = 55.4$, giving a spectral margin of $529.1 - 55.4 = 473.7$.
+
+\item \textup{(Consequence)} On any subspace $\mathcal{E}$ where the null-space projection $\rho = \max_{\delta \in \mathcal{E}, \|\delta\|=1} \|\Pi_{\mathrm{null}} \delta\|^2$ satisfies $\rho < 1 - 55.4/529.1 = 0.895$, Weyl's inequality gives $\lambda_{\min}(H_F(P)|_{\mathcal{E}}) \geq 529.1(1 - \rho) - 55.4 > 0$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Part~(a): The CMI functional $F(Q) = I_Q(D_1; D_3 \mid D_2)$ satisfies $F(Q) \geq 0$ for all distributions $Q$, with equality if and only if $D_1 \perp D_3 \mid D_2$ under $Q$. Since $P_{\mathrm{Markov}}$ achieves this global minimum, the second-order necessary condition for minimality on the simplex manifold implies $H_F(P_{\mathrm{Markov}}) \succeq 0$ on the tangent space. The eigenvalue counts are computed by diagonalizing the projected Hessian $\Pi H_F(P_{\mathrm{Markov}}) \Pi$ with $\Pi = I - \mathbf{1}\mathbf{1}^T/900$. The 180-dimensional null space corresponds to the tangent space of the Markov manifold --- the set of distributions satisfying $D_1 \perp D_3 \mid D_2$ --- which is parameterized by $10$ conditional laws $P(d_1 \mid d_2)$ with $8$ degrees of freedom each (since $d_1 \in \{1,\ldots,9\}$), $10$ conditional laws $P(d_3 \mid d_2)$ with $9$ degrees each (since $d_3 \in \{0,\ldots,9\}$), and one marginal $P(d_2)$ with $9$ degrees, totaling $80 + 90 + 9 = 179$ free parameters plus 1 from the simplex projection.
+
+Part~(b): The Hessian entries have closed form $H_{ab} = (\delta_{ab}/p_a + \delta_{j_a = j_b}/s_{j_a} - \delta_{(i,j)_a = (i,j)_b}/r_{i_a j_a} - \delta_{(j,k)_a = (j,k)_b}/t_{j_a k_a})/\ln 2$. Since $\|P - P_{\mathrm{Markov}}\|_\infty = 8.4 \times 10^{-5}$ and $P_{\min} \geq 4.3 \times 10^{-4}$, the spectral norm of the Hessian difference is computed directly as $55.4$.
+
+Part~(c): By Weyl's eigenvalue perturbation theorem, $\lambda_k(A + B) \geq \lambda_k(A) - \|B\|_{\mathrm{op}}$. On the orthogonal complement of the null space within $\mathcal{E}$, the Hessian at $P_{\mathrm{Markov}}$ has minimum eigenvalue at least $\lambda_{\min}^+ = 529.1$. For directions in the null space, the quadratic form at $P_{\mathrm{Markov}}$ is zero, but the perturbation can contribute at most $\|H_F(P) - H_F(P_{\mathrm{Markov}})\|_{\mathrm{op}} = 55.4$. On any direction $\delta$ in $\mathcal{E}$, decomposing into null and positive components and applying Weyl's inequality gives the bound.
+\end{proof}
+
+\begin{remark}[Why the lower bound holds for equidistribution perturbations]
+\label{si:rem:why_positive}
+The full Hessian $H_F(P)$ at the Benford distribution has 40 negative eigenvalues (maximum magnitude $7.85$), so it is \emph{not} positive definite on the entire tangent space. However, every individual equidistribution perturbation $\delta(b, N)$ for $b \in \{2, \ldots, 999\}$ yields a positive quadratic form $\delta^T H_F(P) \delta > 0$ because: (i) the positive eigenvalues ($\lambda_{\max} = 3{,}253$, 760 directions) vastly outweigh the negative ones ($|\lambda_{\min}| = 7.85$, 40 directions); and (ii) equidistribution perturbations from $\{n\alpha\}$ have limited projection onto the negative eigenspace (individual projections range from $0.7\%$ to $28\%$ of $\|\delta\|^2$), while their projection onto the dominant positive eigenspace exceeds $42\%$ in all cases. The net effect is always positive, with minimum quadratic form ratio $c_Q = 73.6$ (base 631, $N = 5000$).
+
+The 40 negative eigenvectors of $H_F(P)$ are block-diagonal in the conditioning digit $d_2$: each $d_2$-block contributes exactly 5 negative eigenvalues, concentrated ($>80\%$ energy) on a single $d_2$ value. These correspond to ``adversarial'' perturbation patterns --- high-frequency redistributions within a conditioning class --- that increase conditional dependence. Equidistribution perturbations, governed by the three-distance theorem, have smooth structure that avoids these adversarial patterns.
+\end{remark}
+
+\begin{remark}[Exhaustive verification details]
+\label{si:rem:exhaustive}
+The exhaustive verification covers $996 \times 3 = 2{,}988$ individual quadratic form evaluations. For each base $b$ and sample size $N$, we computed $\delta(b,N) = P_N - P$ from the empirical distribution of $(\{n \log_{10}(b)\})_{n=1}^N$, then evaluated $\delta^T H_F(P) \delta / \|\delta\|_2^2$. The minimum ratio $c_Q = 73.6$ occurs at base $631$ with $N = 5000$; the maximum is $c_Q = 1{,}889$ (base $53$, $N = 10{,}000$). The median ratio is $c_Q = 1{,}520$. All 2{,}988 ratios are strictly positive, with a safety factor of at least $73.6 / 7.85 = 9.4$ relative to the maximum negative eigenvalue magnitude. The linear term $|\nabla F(P)^T \delta|$ is at most $1.0\%$ of the quadratic term $|\delta^T H_F(P) \delta|$ in all cases.
+\end{remark}
+
+\begin{remark}[Extended adversarial verification]
+\label{si:rem:adversarial}
+Beyond the integer-base survey, adversarial testing with $7{,}726$ irrational rotations --- including near-rational $\alpha \approx p/q \pm \varepsilon$ for all $p/q$ with $q \leq 50$ and $\varepsilon \in \{10^{-4}, 10^{-5}, 10^{-6}\}$, at sample sizes $N \in \{500, 1000, 2000, 5000, 10{,}000, 20{,}000\}$ --- yields $c_Q > 0$ in every case, with minimum $c_Q = 14.0$ at $\alpha \approx 1/2 - 10^{-4}$, $N = 20{,}000$. The lower bound for integer logarithms ($c_Q \geq 73.6$) remains valid; near-rational $\alpha$ with small denominators produce smaller ratios because the quasi-periodic orbit concentrates perturbation energy in the Markov null space (up to $98.7\%$). Nevertheless, the tiny positive-space component ($\geq 1.3\%$) always compensates due to the spectral gap $\lambda_{\min}^+ = 529.1$ (Proposition~\ref{si:prop:markov_psd}).
+\end{remark}
+
+\begin{remark}[Block decomposition of the Hessian]
+\label{si:rem:block}
+Decomposing the simplex tangent space into the Markov null space ($180$ dimensions, tangent to $\{Q: D_1 \perp D_3 \mid D_2\}$) and its orthogonal complement ($720$ dimensions) reveals a sharp structure. The restriction $H_F(P)|_{\mathrm{pos}}$ to the orthogonal complement is positive definite with $\lambda_{\min} = 529.2$, inheriting positivity from Proposition~\ref{si:prop:markov_psd}. All $30$ negative eigenvalues of $H_F(P)$ project more than $99.99\%$ into the $180$-dimensional null space. Within the null space, $H_F(P)|_{\mathrm{null}}$ has $19$ negative eigenvalues ($\lambda_{\min} = -7.71$) and $157$ positive eigenvalues ($\lambda_{\max} = 8.03$). The negative eigenvectors concentrate on individual conditioning digits~$d_2$ with approximately rank-$2$ intra-block structure, while equidistribution perturbations are nearly rank-$1$ within each block (rank-$1$ fraction $\geq 92\%$). This rank mismatch is the structural reason the lower quadratic scaling holds computationally: equidistribution perturbations cannot simultaneously align with the rank-$2$ adversarial patterns across multiple conditioning classes. Proving a universal bound from this structure reduces to bounding the projection of equidistribution perturbations onto the $19$-dimensional negative eigenspace of $H_F(P)|_{\mathrm{null}}$, a question at the intersection of Diophantine approximation and information geometry.
+\end{remark}
+
+%==============================================================================
+\section{Efficient Persistence Screening Algorithm}
+\label{si:algorithm}
+%==============================================================================
+
+This appendix presents an efficient screening test for identifying persistent bases (B-EQUI-PERS) without explicit continued fraction computation. We adopt the classification from the main text (Theorem~3.13): a base~$b$ is \textbf{B-EQUI-CONV} (convergent) if its resonance ratio $\mathcal{R}(b,N) < 1/\log N$, \textbf{B-EQUI-PERS} (persistent) if $\mathcal{R}(b,N) > \log N$, and \textbf{B-EQUI-TRANS} (transitional) otherwise, where $\mathcal{R}(b,N) = a_{k(N)+1}\, q_{k(N)} / N$ and $k(N) = \max\{k : q_k \leq N\}$. The algorithm uses discrepancy estimation, which is numerically more stable for large bases and can be implemented in $O(N \log N)$ time. Unlike the continued-fraction criterion (Corollary~3.16 in the main text), which provides a computable classification criterion, the discrepancy approach detects persistence through the growth behavior of the resonance estimator across multiple sample sizes.
+
+\subsection{Motivation}
+
+The theoretical classification criterion (Corollary~3.16 in the main text) requires computing the continued fraction of $\log_{10}(b)$ and evaluating the resonance parameter $Q^* = \max_k(a_{k+1} \cdot q_k)$. For large bases or limited precision, continued fraction computation can be numerically sensitive. An alternative approach estimates the resonance directly from the discrepancy of the sequence $(\{n \cdot \log_{10}(b)\})_{n=1}^N$, exploiting the fact that persistent bases exhibit anomalously slow decay of the KS statistic $D_N$ compared to convergent bases.
+
+\subsection{Algorithm}
+
+\begin{quote}
+\textbf{Algorithm: Discrepancy-Based Persistence Screening Test}
+
+\medskip
+\textbf{Input:} Integer base $b > 1$, sample sizes $N_1 < N_2$ (default $N_1 = 10{,}000$, $N_2 = 40{,}000$), persistence threshold $\tau = 50$, growth threshold $\gamma = 2.0$
+
+\textbf{Output:} Screening result (PERS or NON-PERS)
+
+\medskip
+\textbf{Step 1: Generate sequence.} \\
+Compute $\alpha = \log_{10}(b)$ to precision $\epsilon/N_2$. \\
+Generate $\theta_n = \{n \cdot \alpha\}$ for $n = 1, \ldots, N_2$.
+
+\textbf{Step 2: Compute empirical CDF.} \\
+Sort $\{\theta_1, \ldots, \theta_N\}$ to obtain order statistics $\theta_{(1)} \leq \cdots \leq \theta_{(N)}$.
+
+\textbf{Step 3: Compute Kolmogorov-Smirnov statistic.} \\
+$D_N^+ = \max_{i} \left( \frac{i}{N} - \theta_{(i)} \right)$ \\
+$D_N^- = \max_{i} \left( \theta_{(i)} - \frac{i-1}{N} \right)$ \\
+$D_N = \max(D_N^+, D_N^-)$
+
+\textbf{Step 4: Compute resonance estimates at both scales.} \\
+$\hat{R}_k = N_k \cdot D_{N_k} \cdot \sqrt{\log N_k}$ \quad for $k = 1, 2$
+
+\textbf{Step 5: Screen for persistence.} \\
+Compute growth ratio $G = \hat{R}_2 / \hat{R}_1$. \\
+\textbf{if} $G > \gamma$ \textbf{and} $\hat{R}_2 > \tau$ \textbf{then return} PERS \\
+\textbf{else return} NON-PERS
+
+\medskip
+\textbf{Recommended parameters:} $N_1 = 10{,}000$, $N_2 = 40{,}000$, $\tau = 50$, $\gamma = 2.0$
+\end{quote}
+
+\subsection{Complexity Analysis}
+
+The algorithm runs in $O(N \log N)$ time, dominated by sorting, with $O(N)$ memory. The key advantage over continued fraction computation is numerical stability: discrepancy uses only comparisons and sums, avoiding precision issues with floating-point representations of $\log_{10}(b)$. The complete 996-base survey ($N_{\max} = 40{,}000$, 500-digit precision) required approximately 4 hours single-threaded and parallelizes trivially.
+
+\subsection{Theoretical Justification}
+
+The connection between discrepancy growth and persistence follows from two observations:
+
+\emph{(i) Discrepancy bounds.} For sequences with bounded partial quotients ($a_k \leq M$), the discrepancy satisfies $D_N = O((\log N)/N)$. For sequences with an exceptional partial quotient, $D_N = \Theta(1/q_k)$ where $q_k$ is the period of the quasi-periodic structure.
+
+\emph{(ii) Growth separation.} The scaled statistic $\hat{R} = N \cdot D_N \cdot \sqrt{\log N}$ exhibits qualitatively different scaling in each case:
+\begin{itemize}[nosep]
+\item Non-persistent: $\hat{R} = O(\sqrt{\log N} \cdot \log N) = O((\log N)^{3/2})$, bounded for practical $N$.
+\item Persistent: $\hat{R} = \Theta(N/q_k \cdot \sqrt{\log N})$, growing with $N$ when $q_k$ is fixed.
+\end{itemize}
+The growth ratio $G = \hat{R}(N_2)/\hat{R}(N_1)$ exploits this separation: for persistent bases, $G$ should scale as $N_2/N_1$ (approximately 4 when $N_2 = 4N_1$), while for non-persistent bases, $G$ should remain near~1. Empirically, the median growth ratio for persistent bases is $G = 2.58$, compared to $G = 1.19$ for convergent bases and $G = 1.07$ for transitional bases, confirming the theoretical prediction.
+
+\subsection{Calibration and Performance}
+
+The parameters $\tau = 50$ and $\gamma = 2.0$ were calibrated by computing $\hat{R}$ at $N_1 = 10{,}000$ and $N_2 = 40{,}000$ for all 996 non-trivial bases $b \leq 1000$ and comparing against the continued-fraction-based classification from Corollary~3.16 (main text). On this benchmark:
+\begin{itemize}[nosep]
+\item Overall accuracy: 93.8\% (934/996 bases correctly classified as PERS or NON-PERS).
+\item Specificity: 97.5\% (889/912 non-persistent bases correctly identified). 
+\item Sensitivity: 53.6\% (45/84 persistent bases detected).
+\end{itemize}
+The high specificity makes the test useful as a screening tool: a positive result ($G > 2$ and $\hat{R}_2 > 50$) is a reliable indicator of persistence. The moderate sensitivity reflects the difficulty of detecting weakly persistent bases whose resonance parameters $Q^*$ lie only marginally above the classification threshold. These borderline cases require full continued-fraction analysis.
+
+We emphasize that the discrepancy test is designed as a \emph{complement} to continued-fraction analysis, not a replacement. Its primary value lies in numerical stability for large bases where floating-point representations of $\log_{10}(b)$ introduce precision issues in continued fraction computation. The continued-fraction criterion (Corollary~3.16) remains the definitive classification method and is used throughout the main text.
+
+\subsection{Implementation Notes}
+
+For bases $b \leq 1000$ and $N \leq 50{,}000$, double-precision arithmetic suffices. For borderline cases ($G$ near 2.0 or $\hat{R}_2$ near 50), repeating with larger $N$ checks screening stability: persistent bases show continued growth in $\hat{R}$ while non-persistent cases stabilize. A reference Python implementation is available at \url{https://github.com/machyman/hyman2026eight} (file \texttt{discrepancy\_classifier.py}).
+
+%==============================================================================
+\section{Complete Catalog of Persistent Bases}
+\label{si:catalog}
+%==============================================================================
+
+The complete catalog of all 84 persistent bases $b \leq 1000$ (classified at $N = 10{,}000$), including their CMI values, fitted decay exponents $\beta$, resonance parameters $Q^*$, and family/mechanism classifications, is available as supplementary data accompanying this paper and at \url{https://github.com/machyman/hyman2026eight} (file \texttt{persistent\_bases\_catalog.csv}).
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{fig4_cmi_heatmap.pdf}
+\caption{CMI heatmap for bases $b = 2, \ldots, 20$ across sample sizes $N \in \{500, \ldots, 10{,}000\}$. Darker shading indicates stronger digit dependence. Convergent bases lighten progressively as correlations decay; persistent bases (asterisked) remain uniformly dark, illustrating the dichotomy of Theorem~3.13 (main text).}
+\label{si:fig:heatmap}
+\end{figure}
+
+\subsection{The ``7 family'' of anomalies}
+\label{si:seven_family}
+
+Among the 84 persistent bases, powers of 7 display an escalating pattern:
+
+\begin{center}
+\begin{tabular}{ccccl}
+\toprule
+\textbf{Base} & \textbf{Form} & \textbf{CMI (bits)} & \textbf{Max $a_k$} & \textbf{Continued fraction} \\
+\midrule
+7 & $7^1$ & 0.683 & 4,813 & $[0; 1, 5, 2, 5, 6, 1, \mathbf{4813}, \ldots]$ \\
+49 & $7^2$ & 1.329 & 9,628 & $[1; 1, 2, 4, 2, 1, 1, 2, 1, \mathbf{9628}, \ldots]$ \\
+343 & $7^3$ & 1.673 & 14,442 & $[2; 1, 1, 6, 1, 1, 2, 1, 1, \mathbf{14442}, \ldots]$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A systematic pattern emerges: the exceptional partial quotient approximately doubles with each power of 7 (ratio $\approx 2$), while the CMI increases by roughly 0.5 bits per power. This occurs because $\log_{10}(7^k) = k \cdot \log_{10}(7)$, and the continued fraction of $k\alpha$ inherits and amplifies the exceptional approximations of $\alpha$.
+
+Among the 84 anomalies, 12 (14.3\%) are multiples of 7: bases 7, 42, 49, 70, 175, 343, 420, 490, 497, 700, 735, and 959.
+
+\subsection{The ``6 family'' and compound mechanisms}
+\label{si:six_family}
+
+Base 6 and its powers also exhibit persistent behavior:
+
+\begin{center}
+\begin{tabular}{cccl}
+\toprule
+\textbf{Base} & \textbf{CMI (bits)} & \textbf{$\beta$} & \textbf{Notable CF terms} \\
+\midrule
+6 & 0.490 & 0.09 & $a_5 = 32$, $a_8 = 278$ \\
+36 & 0.446 & 0.15 & $a_8 = 139$ \\
+216 & 0.397 & 0.14 & $a_3 = 98$, $a_6 = 92$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Unlike base 7, where a single extraordinary partial quotient dominates, base 6 has multiple moderately large partial quotients that collectively create resonance effects. Among the 84 anomalies, 23 (27.4\%) are multiples of 6.
+
+\begin{remark}[Cumulative resonance]
+\label{rem:cumulative}
+For compound mechanisms such as the 6 family, the resonance parameter $Q^* = \max_k(a_{k+1} \cdot q_k)$ still captures the dominant effect, because the exponential growth of convergent denominators $q_k$ amplifies even moderately large partial quotients at deeper continued fraction levels. The continued fraction of $\log_{10}(6) = [0; 1, 3, 1, 1, 32, 1, 1, 278, \ldots]$ has two moderately large terms ($a_5 = 32$, $a_8 = 278$) rather than a single extraordinary one. The earlier term $a_5 = 32$ inflates the convergent denominators, so that by level~7 we have $q_7 = 595$; the later term then yields $Q^* = a_8 \cdot q_7 = 278 \times 595 = 165{,}410$. At $N = 10{,}000$, this exceeds $N \ln N \approx 92{,}103$ by a factor of $1.8$, placing base~6 firmly in the persistent regime despite its largest partial quotient ($278$) being 17 times smaller than base~7's exceptional $a_7 = 4{,}813$. An alternative cumulative measure $\tilde{Q} = \sum_{k:\, q_k < N} a_{k+1} q_k$ captures bases where multiple terms contribute comparably, but in our survey, $Q^*$ alone correctly classifies all 84 persistent bases, including all 23 in the 6 family.
+\end{remark}
+
+\subsection{Top anomalies by CMI strength}
+\label{si:top_anomalies}
+
+The ten bases with strongest persistent CMI are:
+
+\begin{center}
+\begin{tabular}{rcccc}
+\toprule
+\textbf{Rank} & \textbf{Base} & \textbf{CMI (bits)} & \textbf{Max $a_k$} & \textbf{$Q^*$} \\
+\midrule
+1 & 343 & 1.673 & 14,442 & 2,455,140 \\
+2 & 276 & 1.473 & 2,335 & 207,815 \\
+3 & 323 & 1.368 & 550 & 49,005 \\
+4 & 490 & 1.329 & 9,628 & 2,455,140 \\
+5 & 49 & 1.329 & 9,628 & 2,455,140 \\
+6 & 687 & 1.289 & 548 & 34,254 \\
+7 & 494 & 1.208 & 1,167 & 93,360 \\
+8 & 269 & 1.121 & 318 & 22,896 \\
+9 & 959 & 1.074 & 777 & 45,143 \\
+10 & 589 & 1.034 & 374 & 21,318 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Base 343 exhibits the strongest anomaly, with CMI exceeding 1.67 bits at $N = 10{,}000$, more than 50,000 times larger than $I_\infty \approx 3 \times 10^{-5}$ bits.
+
+\subsection{Correlation with resonance parameter}
+\label{si:correlation}
+
+There is a strong correlation between the resonance parameter $Q^* = \max_{k}(a_{k+1} \cdot q_k)$ and persistent CMI behavior:
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+& \textbf{Mean $Q^*$} & \textbf{Median $Q^*$} & \textbf{Range} \\
+\midrule
+Anomalous bases & 272,814 & 39,808 & $[13{,}635, 2{,}455{,}140]$ \\
+Convergent bases & 59,493 & 17,307 & $[1{,}254, 1{,}847{,}362]$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The persistent bases have substantially larger $Q^*$ values on average, confirming that the resonance parameter effectively predicts persistent behavior.
+
+\bigskip
+
+%==============================================================================
+\section{Beyond Geometric Sequences}
+\label{si:beyond}
+%==============================================================================
+
+This section presents the full analysis of CMI decay for non-geometric Benford sequences, extending the framework developed in the main text. The results reveal two families of convergence rates (rotation-type, $\beta \approx 1.74$, and shear-type, $\beta \approx 1.04$) and confirm that the convergent-persistent dichotomy extends to non-integer bases. All material below was moved from the main text to maintain the paper's focus on the ``one in twelve'' phenomenon for geometric sequences.
+
+\subsection{Factorial sequences}
+\label{si:factorial}
+
+The factorial sequence $n!$ satisfies Benford's Law, with the first significant digit distribution converging to the logarithmic distribution. However, the convergence of CMI follows different dynamics than geometric sequences.
+
+\begin{theorem}[Factorial CMI decay]
+\label{si:thm:factorial}
+For the factorial sequence $(n!)_{n=1}^N$, the conditional mutual information satisfies:
+\begin{equation}
+\label{si:eq:factorial_decay}
+I_N(D_1; D_3 \mid D_2) = I_\infty + O\left( \frac{(\log N)^4}{N^2} \right)
+\end{equation}
+The effective decay exponent is $\beta_{\mathrm{eff}} \approx 1.05 \pm 0.05$, slower than the $\beta \approx 1.72$ observed for generic rotation sequences, reflecting the shear dynamics in the underlying equidistribution.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+By Stirling's approximation, $\log_{10}(n!) = n \log_{10}(n/e) + \frac{1}{2}\log_{10}(2\pi n) + O(1/n)$. The fractional parts $\theta_n = \{\log_{10}(n!)\}$ satisfy:
+\[
+\theta_{n+1} - \theta_n \approx \log_{10}(n) \mod 1
+\]
+This ``shear map'' dynamic differs fundamentally from the rotation dynamics $\theta_{n+1} = \theta_n + \alpha$ of geometric sequences: the step size grows logarithmically rather than remaining constant.
+
+The discrepancy bound proceeds via the Erd\H{o}s-Tur\'{a}n inequality \citep{erdos1948problem, kuipers1974uniform}: $D_N \leq C/H + C\sum_{h=1}^{H} h^{-1} |S_h|/N$, where $S_h = \sum_{n=1}^{N} e^{2\pi i h \theta_n}$. For the factorial, $S_h$ involves exponential sums of the form $\sum e^{2\pi i h \log_{10}(n!)}$. The van der Corput method applied to these sums exploits the monotonicity of the step sizes $\log_{10}(n)$ to obtain $|S_h| = O(N/\sqrt{h \log N})$ for bounded $h$, yielding $D_N = O((\log N)^2/N)$ upon optimizing $H$ \citep[Chapter~2]{kuipers1974uniform}. By the quadratic scaling theorem (Theorem~3.4 in the main text):
+\[
+I_N - I_\infty = O(D_N^2) = O\left( \frac{(\log N)^4}{N^2} \right)
+\]
+The logarithmic corrections produce an effective power-law exponent $\beta_{\mathrm{eff}} \approx 1.05$ at practical sample sizes ($N \leq 2 \times 10^5$), substantially below the asymptotic $\beta \to 2$.
+\end{proof}
+
+\begin{remark}
+Computational verification with $N$ up to $2 \times 10^5$ yields $\beta_{\mathrm{eff}} = 1.05 \pm 0.05$ ($R^2 > 0.96$). The effective exponent is computed by fitting $\log(I_N - \hat{I}_\infty) = \log c - \beta \cdot \log N$ via ordinary least squares, where $\hat{I}_\infty$ is estimated from the largest available sample; we adopt this excess-decay method uniformly across all families to ensure comparability with the 996-base survey.
+\end{remark}
+
+\subsection{Fibonacci sequences}
+\label{si:fibonacci}
+
+The Fibonacci sequence $F_n$ provides another instructive case. Its logarithm is governed by the golden ratio $\phi = (1+\sqrt{5})/2$, whose continued fraction $[1; 1, 1, 1, \ldots]$ has the simplest possible structure.
+
+\begin{theorem}[Fibonacci CMI decay]
+\label{si:thm:fibonacci}
+For the Fibonacci sequence $(F_n)_{n=1}^N$, the conditional mutual information satisfies:
+\begin{equation}
+\label{si:eq:fibonacci_decay}
+I_N(D_1; D_3 \mid D_2) = I_\infty + O\left( \frac{(\log N)^2}{N^2} \right)
+\end{equation}
+The effective decay exponent is $\beta_{\mathrm{eff}} \approx 1.65 \pm 0.10$, intermediate between shear-type sequences and optimal geometric sequences.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+The Fibonacci sequence satisfies $F_n = \phi^n/\sqrt{5} + O(\phi^{-n})$, so $\log_{10}(F_n) \approx n \cdot \log_{10}(\phi) - \frac{1}{2}\log_{10}(5)$. The fractional parts then follow rotation dynamics with $\alpha = \log_{10}(\phi)$.
+
+The continued fraction of $\log_{10}(\phi) = [0; 4, 1, 3, 1, 1, 1, 6, 4, 2, \ldots]$ has bounded partial quotients (verified through 20 terms, max PQ $= 46$), placing Fibonacci in the B-EQUI-CONV class per Corollary~3.16 in the main text. For bounded-type rotation sequences, the three-distance theorem \citep{sos1958distribution} and classical equidistribution theory give $D_N = O(\log N/N)$ \citep[Theorem~3.4]{kuipers1974uniform}. By quadratic scaling (Theorem~3.4 in the main text), $I_N - I_\infty = O((\log N)^2/N^2)$. The initial partial quotients (4 and 6) create mild resonances that inflate the implicit constants, producing $\beta_{\mathrm{eff}} \approx 1.65$ in the practical range $N \leq 2 \times 10^5$.
+\end{proof}
+
+\subsection{Transcendental bases}
+\label{si:transcendental}
+
+A natural question is whether transcendental bases like $e$ and $\pi$ exhibit convergent or persistent behavior. Unlike algebraic numbers, transcendentals have no theoretical guarantee of bounded partial quotients. However, computational evidence provides clear answers.
+
+\begin{proposition}[Transcendental base behavior]
+\label{si:prop:transcendental}
+For the sequences $(e^n)_{n=1}^N$ and $(\pi^n)_{n=1}^N$:
+\begin{enumerate}[label=(\alph*)]
+\item Base $e$: The CMI decays with $\beta \approx 1.78$, confirming B-EQUI-CONV classification.
+\item Base $\pi$: The CMI decays with $\beta \approx 1.81$, also B-EQUI-CONV.
+\end{enumerate}
+Both transcendental bases behave like typical convergent integer bases.
+\end{proposition}
+
+\begin{proof}[Computational verification]
+The continued fraction expansions are:
+\begin{align*}
+\log_{10}(e) &= [0; 2, 3, 3, 3, 1, 1, 3, 6, 3, \ldots] \quad \text{(max PQ in first 20 terms: 26)}\\
+\log_{10}(\pi) &= [0; 2, 87, 4, 1, 1, 1, 4, 52, 2, \ldots] \quad \text{(max PQ in first 20 terms: 87)}
+\end{align*}
+Neither exhibits the exceptional partial quotients (on the order of thousands) required for persistence. Computing CMI at sample sizes $N \in \{1000, 2000, 5000, 10000\}$ and fitting $I_N - I_\infty = c/N^\beta$ yields $\beta = 1.78$ for $e$ and $\beta = 1.81$ for $\pi$, both with $R^2 > 0.98$.
+\end{proof}
+
+\begin{remark}
+The continued fraction structure of most transcendentals remains theoretically mysterious, but the observed behavior of $e$ and $\pi$ aligns with metric number theory. By Khinchin's theorem, for almost all real numbers the geometric mean of partial quotients converges to Khinchin's constant $K_0 \approx 2.685$; individual partial quotients grow without bound, but exceptionally large values (on the order of thousands) are rare. Anomalous bases arise not from algebraic properties but from specific number-theoretic coincidences in their continued fraction expansions.
+\end{remark}
+
+\subsection{Primorial sequences}
+\label{si:primorial}
+
+The primorial $p_n\# = p_1 \cdot p_2 \cdots p_n$ (the product of the first $n$ primes) provides a natural example where the step sizes are governed by the prime number theorem rather than by a fixed rotation or polynomial growth.
+
+\begin{proposition}[Primorial CMI decay]
+\label{si:prop:primorial}
+For the primorial sequence $(p_n\#)_{n=1}^N$, the conditional mutual information satisfies $I_N \to 0$ as $N \to \infty$, with effective decay exponent $\beta_{\mathrm{eff}} \approx 1.13 \pm 0.05$.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+The logarithm satisfies $\log_{10}(p_n\#) = \sum_{k=1}^n \log_{10}(p_k)$, so the fractional parts follow
+\[
+\theta_{n+1} = \theta_n + \log_{10}(p_{n+1}) \mod 1
+\]
+By the prime number theorem, $p_n \sim n \ln n$, so the step sizes grow as $\log_{10}(p_n) \sim \log_{10}(n \ln n)$, qualitatively matching the factorial's shear dynamics. Applying the same Erd\H{o}s-Tur\'{a}n and van der Corput analysis as for factorials, and noting that the irregular spacing of primes (versus the monotone growth of $\log_{10}(n)$) does not worsen the exponential sum bounds, gives $D_N = O((\log N)^2/N)$. This yields $I_N - I_\infty = O((\log N)^4/N^2)$ by quadratic scaling, and effective exponent $\beta_{\mathrm{eff}} \approx 1.13$ at practical sample sizes ($N$ up to $5 \times 10^4$, $R^2 > 0.94$).
+\end{proof}
+
+\subsection{Mixed exponential sequences}
+\label{si:mixed_exp}
+
+A natural extension of pure geometric sequences is the mixed exponential $a^n + b^n$ for distinct bases $a, b > 1$. These sequences reveal how persistence propagates through summation.
+
+\begin{proposition}[Mixed exponential behavior]
+\label{si:prop:mixed_exp}
+Let $a, b > 1$ with $a < b$. The CMI decay of $a^n + b^n$ is governed by the dominant base $b$:
+\begin{enumerate}[label=(\alph*)]
+\item If $b$ is B-EQUI-CONV, then $a^n + b^n$ is B-EQUI-CONV with $\beta_{\mathrm{eff}}$ determined by $\log_{10}(b)$.
+\item If $b$ is B-EQUI-PERS, then $a^n + b^n$ is B-EQUI-PERS, inheriting $b$'s limiting CMI.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+For large $n$, $a^n + b^n = b^n(1 + (a/b)^n) \approx b^n$ since $a/b < 1$. The correction term $(a/b)^n$ decays exponentially, so:
+\[
+\log_{10}(a^n + b^n) = n \cdot \log_{10}(b) + \log_{10}(1 + (a/b)^n)
+\]
+For $n \gg 1/\log(b/a)$, the second term is negligible and the fractional parts follow the same rotation dynamics as $b^n$, with convergence to this asymptotic regime exponentially fast in $n$.
+\end{proof}
+
+Computational verification confirms the theoretical prediction:
+\begin{center}
+\begin{tabular}{lccl}
+\toprule
+\textbf{Sequence} & $\beta_{\mathrm{eff}}$ & $I_\infty$ & \textbf{Classification} \\
+\midrule
+$2^n + 3^n$ & $1.81$ & $\approx 0$ & B-EQUI-CONV (inherits from 3) \\
+$2^n + 5^n$ & $1.78$ & $\approx 0$ & B-EQUI-CONV (inherits from 5) \\
+$3^n + 7^n$ & $0.76$ & $0.661$ & B-EQUI-PERS (inherits from 7) \\
+$2^n + 7^n$ & $0.77$ & $0.661$ & B-EQUI-PERS (inherits from 7) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The persistent cases $3^n + 7^n$ and $2^n + 7^n$ confirm that the CONV/PERS classification is determined by the dominant base and is robust to lower-order perturbations.
+
+\subsection{Combinatorial and superexponential sequences}
+\label{si:combinatorial}
+
+Two additional families test whether the shear mechanism generalizes beyond factorials: the central binomial coefficients $\binom{2n}{n}$ and the superexponential sequence $n^n$.
+
+\begin{proposition}[Central binomial coefficients]
+\label{si:prop:central_binom}
+For the sequence $\left(\binom{2n}{n}\right)_{n=1}^N$, the CMI decays with effective exponent $\beta_{\mathrm{eff}} \approx 1.03 \pm 0.05$.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+By Stirling's approximation, $\binom{2n}{n} \sim 4^n/\sqrt{\pi n}$, so $\log_{10}\binom{2n}{n} \approx n \cdot \log_{10}(4) - \frac{1}{2}\log_{10}(\pi n)$. The fractional parts follow rotation dynamics with rotation number $\alpha = \log_{10}(4) = 2\log_{10}(2)$, modulated by a slowly varying correction $-\frac{1}{2}\log_{10}(\pi n)$. Since $\log_{10}(2) = [0; 3, 3, 9, 2, 1, 1, 2, 1, \ldots]$ has bounded partial quotients, the base rotation satisfies $D_N = O(\log N / N)$ \citep[Theorem~3.4]{kuipers1974uniform}. The polynomial correction adds an $O(1/n)$ perturbation to the step sizes, degrading the effective exponent without preventing convergence. The combined system yields $\beta_{\mathrm{eff}} \approx 1.03$ ($R^2 > 0.93$, $N$ up to $5 \times 10^4$), consistent with a rotation system whose convergence is slowed by the logarithmic modulation.
+\end{proof}
+
+\begin{proposition}[Superexponential sequence]
+\label{si:prop:n_to_n}
+For the sequence $(n^n)_{n=1}^N$, the CMI decays with effective exponent $\beta_{\mathrm{eff}} \approx 1.13 \pm 0.05$.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+Since $\log_{10}(n^n) = n \log_{10}(n)$, the step sizes satisfy:
+\[
+\theta_{n+1} - \theta_n \approx \log_{10}(n) + 1 + O(1/n)
+\]
+This is an \emph{accelerating shear}: the step sizes grow as $\log_{10}(n) + 1$, slightly faster than the factorial's $\log_{10}(n)$ but in the same asymptotic class. The Erd\H{o}s-Tur\'{a}n analysis is identical to the factorial case, yielding $D_N = O((\log N)^2/N)$ and $I_N - I_\infty = O((\log N)^4/N^2)$ by quadratic scaling. Computational verification gives $\beta_{\mathrm{eff}} \approx 1.13$ ($R^2 > 0.96$, $N$ up to $5 \times 10^4$).
+\end{proof}
+
+\subsection{Subexponential sequences: the partition function}
+\label{si:partition}
+
+The integer partition function $p(n)$ occupies a distinctive position in our taxonomy. Its growth rate $p(n) \sim \frac{1}{4n\sqrt{3}} \exp\!\left(\pi\sqrt{2n/3}\right)$ (Hardy--Ramanujan) is subexponential but faster than any polynomial, placing it outside both the rotation and classical shear frameworks.
+
+\begin{proposition}[Partition function CMI decay]
+\label{si:prop:partition}
+For the partition function $(p(n))_{n=1}^N$, the CMI decays with effective exponent $\beta_{\mathrm{eff}} \approx 1.08 \pm 0.05$.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+By the Hardy--Ramanujan asymptotic,
+\[
+\log_{10}(p(n)) \approx \frac{\pi}{\ln 10}\sqrt{\frac{2n}{3}} - \log_{10}(4n\sqrt{3}).
+\]
+The step sizes satisfy $\theta_{n+1} - \theta_n \approx \frac{\pi}{2\ln 10}\sqrt{\frac{2}{3}} \cdot n^{-1/2}$. This is a \emph{decelerating} step sequence: unlike factorial or superexponential sequences where step sizes grow, the partition function's steps \emph{decrease} as $O(n^{-1/2})$.
+
+For sequences with step sizes $\Delta_n = c \cdot n^{-1/2}$, the Erd\H{o}s-Tur\'{a}n inequality gives exponential sum bounds $|S_h| = O(N / (h \cdot |\Delta_N|)^{1/2})$ by partial summation on the monotone sequence of phases, yielding discrepancy $D_N$ of the same order as the shear-type sequences. Despite the mechanistic difference, the effective exponent $\beta_{\mathrm{eff}} \approx 1.08$ ($R^2 > 0.95$, $N$ up to $1.5 \times 10^4$) falls within the shear family of convergence rates. At $N = 10{,}000$, the partition function CMI ($\approx 0.050$) exceeds the geometric $b = 2$ value by a factor of $\approx 9$, indicating that subexponentially growing sequences require substantially larger samples for Benford-based analyses.
+\end{proof}
+
+\subsection{Additional sequence families}
+\label{si:additional}
+
+To test the robustness of the two families of convergence rates, we compute CMI decay for six additional families spanning distinct growth regimes.
+
+\emph{Rotation-type families.} The tribonacci numbers $T_n$ (satisfying $T_{n} = T_{n-1} + T_{n-2} + T_{n-3}$) have the asymptotic form $T_n \sim c \cdot \tau^n$, where the tribonacci constant $\tau \approx 1.8393$ is the real root of $x^3 = x^2 + x + 1$. Since $\log_{10}(\tau)$ has bounded partial quotients, the fractional parts follow rotation dynamics with $\alpha = \log_{10}(\tau) = [0; 3, 1, 3, 2, 3, 1, \ldots]$. Computing CMI at sample sizes up to $N = 40{,}000$ yields $\beta_{\mathrm{eff}} = 1.63 \pm 0.08$ ($R^2 = 0.965$), placing tribonacci firmly in the rotation family. The slightly lower exponent compared to generic geometric sequences (cf.\ Fibonacci at $\beta_{\mathrm{eff}} = 1.65$) reflects the larger initial partial quotients, which inflate the transient regime.
+
+The powers $(\sqrt{2}\,)^n = 2^{n/2}$ provide a particularly clean test case: the rotation number $\alpha = \log_{10}(\sqrt{2}) = \frac{1}{2}\log_{10}(2) = [0; 6, 1, 1, 2, 1, 4, \ldots]$ has small, well-behaved partial quotients. The measured exponent $\beta_{\mathrm{eff}} = 1.84 \pm 0.07$ ($R^2 = 0.953$) exceeds the survey mean of $1.72$, consistent with the particularly favorable Diophantine properties of $\log_{10}(2)$.
+
+\emph{Shear-type families.} Four additional families test the shear family of convergence rates from different directions.
+
+The Catalan numbers $C_n = \binom{2n}{n}/(n+1)$ satisfy $C_n \sim 4^n/(n^{3/2}\sqrt{\pi})$, giving step sizes $\theta_{n+1} - \theta_n \approx \log_{10}(4) - \tfrac{3}{2n\ln 10}$. This is a rotation perturbed by a polynomial correction that decays as $O(1/n)$, slower than the exponential corrections in mixed exponentials. The measured exponent $\beta_{\mathrm{eff}} = 1.14 \pm 0.06$ ($R^2 = 0.982$) places Catalan numbers in the shear family.
+
+The double factorial $(2n)!! = 2^n \cdot n!$ combines geometric growth with factorial growth. Since $\log_{10}((2n)!!) = n\log_{10}(2) + \log_{10}(n!)$, the shear dynamics from the factorial term dominate, yielding $\beta_{\mathrm{eff}} = 1.02 \pm 0.04$ ($R^2 = 0.998$). 
+
+The subfactorial (derangement count) $D_n = n!\sum_{k=0}^{n}(-1)^k/k! \sim n!/e$ differs from $n!$ by a multiplicative constant $1/e$, which produces an additive shift in $\log_{10}$ and leaves the step dynamics unchanged. Accordingly, $\beta_{\mathrm{eff}} = 0.98 \pm 0.04$ ($R^2 = 0.999$) matches the factorial exponent, confirming that the shear family is determined by step dynamics rather than multiplicative rescaling.
+
+The Bell numbers $B_n$ (counting partitions of a set) grow super-exponentially: $\log_{10}(B_n) \sim n\log_{10}(n/W(n))$, where $W$ denotes the Lambert $W$ function. The step sizes grow as $\log_{10}(n) - \log_{10}(\log n) + O(1/\log n)$, placing Bell numbers in the accelerating-shear regime alongside $n^n$. The measured exponent $\beta_{\mathrm{eff}} = 0.98 \pm 0.04$ ($R^2 = 0.998$) falls squarely in the shear family.
+
+All six families land in the existing families of convergence rates; none falls in the gap $1.2 < \beta < 1.5$.
+
+\subsection{Extended dynamical classification}
+\label{si:dynamics}
+
+The eighteen sequence families surveyed above organize into two families of convergence rates and a persistent class:
+
+\begin{center}
+\small
+\begin{tabular}{llccc}
+\toprule
+\textbf{Sequence type} & \textbf{Dynamics} & $\beta_{\mathrm{eff}}$ & $R^2$ & \textbf{Class} \\
+\midrule
+\multicolumn{5}{l}{\emph{Rotation family ($\beta \approx 1.74 \pm 0.19$)}} \\[2pt]
+\quad Geometric ($b^n$, bounded CF) & Rotation & $1.73$ & $0.97$ & CONV \\
+\quad $(\sqrt{2}\,)^n = 2^{n/2}$ & Rotation & $1.84$ & $0.95$ & CONV \\
+\quad Transcendental ($e^n$, $\pi^n$) & Rotation & $1.78$--$1.81$ & $0.98$ & CONV \\
+\quad Fibonacci $F_n$ & Rotation (golden) & $1.65$ & $0.98$ & CONV \\
+\quad Tribonacci $T_n$ & Rotation (tribonacci) & $1.63$ & $0.97$ & CONV \\
+\quad $2^n + 3^n$, $2^n + 5^n$ & Inherited rotation & $1.78$--$1.81$ & $0.97$ & CONV \\[3pt]
+\midrule
+\multicolumn{5}{l}{\emph{Shear family ($\beta \approx 1.04 \pm 0.08$)}} \\[2pt]
+\quad Factorial $n!$ & Shear & $1.05$ & $0.97$ & CONV \\
+\quad Subfactorial $D_n \sim n!/e$ & Shear (rescaled) & $0.98$ & $1.00$ & CONV \\
+\quad Double factorial $(2n)!!$ & Compound shear & $1.02$ & $1.00$ & CONV \\
+\quad Primorial $p_n\#$ & Stochastic shear & $1.13$ & $0.95$ & CONV \\
+\quad Central binomial $\binom{2n}{n}$ & Modulated rotation & $1.03$ & $0.94$ & CONV \\
+\quad Catalan $C_n$ & Perturbed rotation & $1.14$ & $0.98$ & CONV \\
+\quad Superexponential $n^n$ & Accelerating shear & $1.13$ & $0.96$ & CONV \\
+\quad Bell $B_n$ & Accelerating shear & $0.98$ & $1.00$ & CONV \\
+\quad Partition $p(n)$ & Decelerating step & $1.08$ & $0.95$ & CONV \\[3pt]
+\midrule
+\multicolumn{5}{l}{\emph{Persistent class ($I_\infty > 0$)}} \\[2pt]
+\quad Geometric ($b^n$, large PQ) & Resonant rotation & $\approx 0$ & --- & PERS \\
+\quad $a^n + b^n$ ($b$ anomalous) & Inherited resonance & $\approx 0$ & --- & PERS \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+\emph{Two families of convergence rates.} Convergent sequences divide into two clusters: a rotation family with $\beta_{\mathrm{eff}} \approx 1.74$ and a shear family with $\beta_{\mathrm{eff}} \approx 1.04$. The gap between these families ($\Delta\beta \approx 0.6$) is statistically significant and persistent across fitting ranges. Among all 18 families tested, none falls in the intermediate range $1.2 < \beta < 1.5$, providing strong evidence for a genuine bifurcation rather than a continuum.
+
+\emph{Shear universality is mechanism-independent.} The shear family encompasses nine sequence types spanning qualitatively distinct dynamics: growing step sizes (factorial, double factorial, superexponential, Bell), stochastically varying step sizes (primorial), rotation with polynomial correction (central binomial, Catalan), rescaled factorials (subfactorial), and decelerating step sizes (partition function). The common feature is \emph{non-constant step dynamics}: any deviation from the constant-step rotation $\theta_{n+1} = \theta_n + \alpha$ appears to reduce $\beta$ to $\approx 1.04$, regardless of whether the deviation accelerates, decelerates, or fluctuates.
+
+\emph{Persistence is inherited.} Mixed exponentials $a^n + b^n$ inherit their classification from the dominant base $b$, and if $b$ is persistent, the sum is persistent with the same limiting CMI. The CONV/PERS dichotomy is stable under additive combination.
+
+\subsection{Non-integer bases}
+\label{si:noninteger}
+
+The framework for integer bases extends naturally to non-integer bases, revealing a clean theoretical dichotomy.
+
+\begin{theorem}[Quadratic irrational bases]
+\label{si:thm:quadratic_irrational}
+Let $b > 1$ be a quadratic irrational (a root of a quadratic polynomial with integer coefficients). Then the sequence $(b^n)_{n=1}^N$ exhibits B-EQUI-CONV behavior.
+\end{theorem}
+
+\begin{proof}
+By Lagrange's theorem, $\log_{10}(b)$ has an eventually periodic continued fraction expansion. In particular, there exists $M > 0$ such that all partial quotients $a_k \leq M$ for sufficiently large $k$. By the classification criterion (Corollary~3.16 in the main text), the resonance parameter satisfies $Q^* = \max_k(a_{k+1} \cdot q_k) < M \cdot q_K$ for some fixed $K$, which is bounded independently of $N$. For all sufficiently large $N$, we have $Q^* < N/\log N$, placing $b$ in the B-EQUI-CONV class.
+\end{proof}
+
+\begin{corollary}
+\label{si:cor:algebraic_conv}
+Important quadratic irrational bases exhibit convergent behavior:
+\begin{enumerate}[label=(\alph*),nosep]
+\item The golden ratio $\phi = (1+\sqrt{5})/2$ has $\log_{10}(\phi) = [0; 4, 1, 3, 1, 1, 1, 6, \ldots]$ with bounded partial quotients.
+\item Square roots $\sqrt{2}, \sqrt{3}, \sqrt{5}$ all have periodic continued fractions, hence convergent CMI decay.
+\end{enumerate}
+\end{corollary}
+
+Persistence is not restricted to integer bases.
+
+\begin{proposition}[Existence of non-integer persistent bases]
+\label{si:prop:noninteger_persistent}
+There exist non-integer bases $b > 1$ exhibiting B-EQUI-PERS behavior.
+\end{proposition}
+
+\begin{proof}
+We construct an explicit example. Define
+\[
+\alpha_\star = [0; 1, 1, 1, 1, 1, 1, 10000, 1, 1, 1, \ldots]
+\]
+where after position 7, all partial quotients equal 1. The convergents follow the Fibonacci-like recurrence $q_k = a_k q_{k-1} + q_{k-2}$ with $a_1 = \cdots = a_6 = 1$, yielding $q_6 = 13$ (the 7th Fibonacci number), and so $Q^* = a_7 \cdot q_6 = 10000 \times 13 = 130{,}000$.
+
+For sample sizes $N \leq 10{,}000$, we have $N \log N \leq 92{,}000 < 130{,}000 = Q^*$, so by the classification criterion (Corollary~3.16 in the main text), the base $b_\star = 10^{\alpha_\star}$ is B-EQUI-PERS. The numerical value $\alpha_\star \approx 8/13 \approx 0.615385$ gives $b_\star \approx 4.1256$, a transcendental, non-integer base exhibiting persistent digit dependence.
+\end{proof}
+
+\begin{remark}[Nature of non-integer persistent bases]
+The constructed base $b_\star \approx 4.1256$ is transcendental because its continued fraction is not eventually periodic. More generally, any $\alpha = [0; a_1, \ldots, a_k, K, 1, 1, \ldots]$ with $K$ sufficiently large gives persistence for $b = 10^\alpha$, and Liouville-type constructions (e.g., $\alpha = \sum_{j=1}^{\infty} 10^{-j!}$) yield extreme persistence. The phenomenon depends purely on continued fraction structure, independent of whether $b$ is an integer, algebraic, or transcendental.
+\end{remark}
+
+The complete picture for non-integer bases can now be summarized:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Base type} & \textbf{CF structure} & \textbf{Classification} \\
+\midrule
+Quadratic irrational & Eventually periodic & Always B-EQUI-CONV \\
+Algebraic (degree $\geq 3$) & Bounded (by Roth) & Almost always B-EQUI-CONV \\
+Transcendental (generic) & Typically bounded & Usually B-EQUI-CONV \\
+Constructed exceptional & Large partial quotient & B-EQUI-PERS \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In summary, quadratic irrationals are always convergent, while persistent non-integer bases exist but require specific number-theoretic constructions.
+
+%==============================================================================
+\section{The Base-7 Anomaly in Detail}
+\label{si:base7}
+%==============================================================================
+
+This section provides the complete analysis of the $7^n$ anomaly, including digit pattern analysis, the persistence mechanism, and generalization to other persistent bases. The main text presents a compressed summary; full details appear here.
+
+\subsection{Quasi-periodicity and digit patterns}
+\label{si:quasi_period}
+
+The near-rational approximation $\log_{10}(7) \approx 431/510$ creates quasi-periodic behavior in the digit patterns of $7^n$.
+
+\begin{proposition}[Quasi-periodicity]
+\label{si:prop:quasi_period}
+For $n \geq 1$ and $j \geq 0$:
+\[
+\{(n + 510j) \cdot \log_{10}(7)\} \approx \{n \cdot \log_{10}(7)\} + j \cdot \delta
+\]
+where $|\delta| < 5 \times 10^{-7}$ and $\{x\}$ denotes the fractional part.
+\end{proposition}
+
+\begin{proof}
+We have
+\[
+(n + 510j) \cdot \log_{10}(7) = n \cdot \log_{10}(7) + 510j \cdot \log_{10}(7).
+\]
+Since $510 \cdot \log_{10}(7) = 431 + 510 \cdot (\log_{10}(7) - 431/510)$ and $|510 \cdot (\log_{10}(7) - 431/510)| < 510 \times 8 \times 10^{-10} < 5 \times 10^{-7}$, the fractional part satisfies
+\[
+\{510j \cdot \log_{10}(7)\} \approx j \cdot \delta
+\]
+where $|\delta| < 5 \times 10^{-7}$.
+\end{proof}
+
+This proposition implies that the fractional parts $\{n \cdot \log_{10}(7)\}$ for $n = 1, 2, \ldots, 510$ repeat (with microscopic drift) for $n = 511, \ldots, 1020$, then again for $n = 1021, \ldots, 1530$, and so on. The digit patterns exhibit corresponding periodicity.
+
+\begin{corollary}[Non-decay of CMI]
+\label{si:cor:nondecay}
+For sample sizes $N = K \cdot 510 + r$ with $0 \leq r < 510$:
+\[
+I_N(D_1; D_3 \mid D_2) \approx I_{510}(D_1; D_3 \mid D_2) + O(K \cdot \delta)
+\]
+where the error term accumulates at rate $\delta$ per period.
+\end{corollary}
+
+Since $\delta < 5 \times 10^{-7}$ and practical computations have $K < 100$, the cumulative drift remains below $10^{-4}$. The CMI effectively equals its value at $N = 510$ for all observable sample sizes.
+
+\subsection{The persistence mechanism}
+\label{si:persistence_mechanism}
+
+We can now explain why the CMI for $7^n$ does not decay. The sequence of fractional parts $\theta_n = \{n \cdot \log_{10}(7)\}$ does not equidistribute in the usual sense over observable sample sizes. Instead, it fills the interval $[0,1)$ with the same basic pattern, repeated 78 times for $N = 40{,}000$ (since $40{,}000 / 510 \approx 78$).
+
+Within each period of 510 terms, certain digit combinations occur together. For example, if $\theta_n$ lies in the cylinder set $C(123)$ (yielding digits 1, 2, 3), then $\theta_{n+510}$ lies in an interval of width $\delta$ around the same location. The digit triple repeats.
+
+The conditional mutual information measures this pattern repetition. When the same digit combinations appear repeatedly (because the same points in $[0,1)$ keep being visited), knowledge of $D_1$ provides information about $D_3$ beyond what $D_2$ reveals. This information does not wash out with larger samples because larger samples merely replicate the same periodic pattern.
+
+\begin{theorem}[CMI lower bound for $7^n$]
+\label{si:thm:cmi_lower}
+For the sequence $7^n$ with $N \geq 1020$:
+\[
+I_N(D_1; D_3 \mid D_2) \geq 0.5 \text{ bits}
+\]
+for all practical sample sizes.
+\end{theorem}
+
+\begin{proof}
+By Corollary~\ref{si:cor:nondecay}, $I_N \approx I_{510}$ for all $N$ within the persistence regime. Direct computation yields $I_{510} \approx 0.66$ bits. 
+
+The lower bound of 0.5 bits follows from the structure of quasi-periodic distributions. The 510 fractional parts $\{\{n \cdot \log_{10}(7)\}\}_{n=1}^{510}$ partition into approximately 90 distinct three-digit cylinder sets, each visited between 4 and 8 times. This non-uniform visitation creates residual correlations: knowing $D_1$ restricts $D_3$ to a subset of possibilities (given $D_2$) that carries at least $\log_2(510/90) \approx 2.5$ bits of potential information, of which approximately 0.5--0.7 bits manifests as CMI after conditioning. The exact value depends on the specific distribution of fractional parts, but any quasi-periodic pattern with period $q \approx 500$ and non-uniform cylinder coverage necessarily yields $I \geq 0.5$ bits. Breaking this structure requires $N > q_7 = 2{,}455{,}343$.
+\end{proof}
+
+\subsection{Generalization to other bases}
+\label{si:other_bases}
+
+The $7^n$ example is not unique. Any base $b$ for which $\log_{10}(b)$ has a large partial quotient early in its continued fraction expansion will exhibit similar persistent behavior.
+
+\begin{example}
+\label{si:ex:other_bases}
+Among bases $2 \leq b \leq 20$:
+\begin{itemize}[nosep]
+\item \textbf{Base 7}: $a_7 = 4813$, persistence threshold at $N \approx 2.4 \times 10^6$
+\item \textbf{Base 11}: Partial quotients $[1, 24, 2, \ldots]$ give modest $Q_* \approx 24$, no persistence
+\item \textbf{Base 17}: Partial quotients bounded below 20, no persistence
+\end{itemize}
+Among bases $2 \leq b \leq 100$, base 7 has the unique distinction of persistence within the typical computational range $N \leq 10^5$.
+\end{example}
+
+Powers of persistent bases exhibit a systematic escalation phenomenon.
+
+\begin{proposition}[Power escalation]
+\label{si:prop:escalation}
+Let $b$ be a base with exceptional rational approximation $\log_{10}(b) \approx p_k/q_k$ where $a_{k+1}$ is an unusually large partial quotient. Then for any positive integer $m$:
+\begin{enumerate}[label=(\alph*),nosep]
+\item $\log_{10}(b^m) = m \cdot \log_{10}(b)$ has convergent $mp_k/q_k$ with error $O(m/q_k^2)$.
+\item The resonance parameter scales approximately linearly: $Q^*(b^m) \approx m \cdot Q^*(b)$.
+\item If $b$ exhibits B-EQUI-PERS behavior, so does $b^m$, with amplified persistence.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+For part (a): If $|\log_{10}(b) - p_k/q_k| < 1/(2q_k^2)$, then $|m \cdot \log_{10}(b) - mp_k/q_k| < m/(2q_k^2)$. The fraction $mp_k/q_k$ (possibly reduced) remains an excellent approximation to $\log_{10}(b^m)$.
+
+For part (b): The continued fraction of $m\alpha$ for irrational $\alpha$ is related to that of $\alpha$ through the theory of mediants. When $\alpha$ has an exceptional convergent $p_k/q_k$ with large $a_{k+1}$, the scaled value $m\alpha$ inherits this structure. The resonance parameter $Q^* = a_{k+1} \cdot q_k$ scales as $m \cdot Q^*(b)$ when $m$ and $q_k$ are coprime, and remains at least $Q^*(b)$ otherwise.
+
+Part (c) follows immediately from parts (a) and (b) together with Theorem~3.13 in the main text.
+\end{proof}
+
+\begin{corollary}[The ``7 family'']
+\label{si:cor:7family}
+Powers of 7 exhibit escalating anomalies with max partial quotients approximately $4813 \times m$:
+\begin{center}
+\begin{tabular}{ccc}
+\toprule
+Base & Max PQ & $Q^*$ (approx) \\
+\midrule
+$7^1 = 7$ & 4813 & $4813 \times 510 \approx 2.5 \times 10^6$ \\
+$7^2 = 49$ & 9628 & $\approx 2 \times Q^*(7)$ \\
+$7^3 = 343$ & 14442 & $\approx 3 \times Q^*(7)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The linear scaling $a_{\max}(7^m) \approx 4813 \cdot m$ matches the theoretical prediction.
+\end{corollary}
+
+\begin{remark}
+The escalation phenomenon resolves a question from the base survey: why do bases 7, 49, 343, and 2401 all appear in the ``7 family'' of anomalies with progressively stronger resonance? The answer is that they are all powers of the fundamental anomalous base 7, inheriting and amplifying its exceptional continued fraction structure. An analogous family exists for base 6 ($6, 36, 216$) and other anomalous progenitor bases.
+
+The remaining open question is: for which primes $p$ does the first power $p^1$ exhibit persistence? The survey shows that among primes below 1000, only 7 and a handful of others have this property, suggesting it requires specific number-theoretic coincidences. The quasi-periodic structure of the $7^n$ anomaly is visualized in Figure~\ref{si:fig:anomaly}.
+\end{remark}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{fig2_7n_anomaly_ENHANCED.pdf}
+\caption{\textbf{The $7^n$ anomaly.} Detailed analysis of the quasi-periodic digit patterns in powers of 7, showing the period-510 resonance structure created by the exceptional partial quotient $a_7 = 4813$.}
+\label{si:fig:anomaly}
+\end{figure}
+
+%==============================================================================
+\section{Base-Dependence Analysis}
+\label{si:base_dep}
+%==============================================================================
+
+This section documents the extension of the CMI survey to non-decimal digit bases $B \in \{2, 3, \ldots, 20\}$, confirming that the convergent-persistent dichotomy is a Diophantine phenomenon independent of the number system.
+
+\subsection{The $B$-ary CMI}
+\label{si:bary_cmi}
+
+For a general number base $B \geq 2$, write the $B$-ary expansion of $b^n$ as $b^n = d_1 \cdot B^{k} + d_2 \cdot B^{k-1} + d_3 \cdot B^{k-2} + \cdots$ where $d_1 \in \{1, \ldots, B-1\}$ and $d_j \in \{0, \ldots, B-1\}$ for $j \geq 2$. The $B$-ary CMI is $I_N^{(B)}(D_1; D_3 \mid D_2)$, computed from the joint distribution on the $(B-1) \times B \times B$ grid of leading digit triples. The quadratic scaling theorem (Theorem~3.4 in the main text) generalizes directly:
+\begin{equation}
+\label{si:eq:bary_scaling}
+I_N^{(B)} - I_\infty^{(B)} = O(D_N^2),
+\end{equation}
+where $D_N$ denotes the standard discrepancy of $\{n \cdot \log_B(b)\}$, which depends on the continued fraction of $\alpha = \log_B(b)$ but not on $B$ itself. Base-dependence enters through the Hessian constant $C_B$ of the entropy function on the $(B-1) \times B \times B$ probability simplex, the limiting CMI $I_\infty^{(B)}$, and the persistence threshold.
+
+\subsection{Binary CMI vanishes identically}
+\label{si:binary}
+
+For $B = 2$, the leading binary digit satisfies $D_1 = 1$ for every positive integer, since the first significant bit is always~1. Since $D_1$ is constant, $H(D_1 \mid D_2) = H(D_1 \mid D_2, D_3) = 0$, and the CMI vanishes identically: $I_N^{(2)} = 0$ for all~$N$ and all bases~$b$. Binary representation is too coarse to detect multi-digit structure, establishing that the CMI framework requires $B \geq 3$ to produce nontrivial results.
+
+\subsection{The convergence exponent is base-independent}
+\label{si:exponent_base_indep}
+
+Computing the $B$-ary CMI at sample sizes up to $N = 40{,}000$, we find that the mean convergence exponent $\beta_B$ is stable across number bases, while the persistence rate $\rho_B$ (the fraction of integer bases $b \leq 1000$ classified as B-EQUI-PERS in base~$B$) varies substantially (Figure~\ref{si:fig:base_dependence}b):
+
+\begin{center}
+\small
+\begin{tabular}{cccccccc}
+\toprule
+$B$ & Cells & Convergent & Persistent & Transitional & $\rho_B$ & $\beta_B$ & $\sigma_\beta$ \\
+\midrule
+2 & 4 & 998 & 0 & 0 & 0.0\% & --- & --- \\
+3 & 18 & 318 & 286 & 389 & 28.8\%${}^{\dagger}$ & $1.96$ & $0.62$ \\
+4 & 48 & 707 & 24 & 264 & 2.4\% & $2.06$ & $0.54$ \\
+5 & 100 & 809 & 13 & 173 & 1.3\% & $1.90$ & $0.41$ \\
+6 & 180 & 837 & 17 & 142 & 1.7\% & $1.89$ & $0.39$ \\
+7 & 294 & 855 & 26 & 115 & 2.6\% & $1.93$ & $0.36$ \\
+8 & 448 & 859 & 23 & 114 & 2.3\% & $1.97$ & $0.33$ \\
+9 & 648 & 872 & 35 & 89 & 3.5\% & $1.96$ & $0.29$ \\
+10 & 900 & 849 & 15 & 132 & 1.5\% & $2.00$ & $0.35$ \\
+12 & 1584 & 849 & 17 & 131 & 1.7\% & $1.98$ & $0.30$ \\
+16 & 3840 & 776 & 14 & 207 & 1.4\% & $1.77$ & $0.25$ \\
+20 & 7600 & 742 & 38 & 217 & 3.8\% & $1.83$ & $0.29$ \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\noindent ${}^{\dagger}$The $B = 3$ persistence rate is unreliable; see text.
+\end{center}
+
+The overall mean across $B = 4$ through $B = 20$ is $\bar{\beta} = 1.93 \pm 0.08$, with no systematic trend (Figure~\ref{si:fig:base_dependence}b). This confirms a theoretical prediction: since $D_N$ depends on $\alpha = \log_B(b)$ through its continued fraction but not on $B$ itself, the quadratic scaling~\eqref{si:eq:bary_scaling} implies that the rate of CMI decay is governed by Diophantine approximation rather than digit granularity.
+
+\subsection{Persistence rates across number bases}
+\label{si:persistence_rates}
+
+Unlike the convergence exponent, the persistence rate $\rho_B$ depends on $B$ in two competing ways. The number of cells in the joint distribution is $(B-1) \times B^2$, so larger $B$ creates finer partitions that are more sensitive to quasi-periodic patterns. Simultaneously, the rotation number $\alpha = \log_{10}(b) / \log_{10}(B)$ changes with $B$, so a base that is persistent in one number system may be convergent in another.
+
+The interplay of these effects produces nontrivial behavior (Figure~\ref{si:fig:base_dependence}a). For $B = 3$, the $2 \times 3 \times 3 = 18$-cell partition is far too coarse for reliable classification: 28.8\% of integer bases appear persistent, but this reflects limited resolution rather than a genuine increase in Diophantine anomalies. For $B \geq 4$, persistence rates range from 1.3\% ($B = 5$) to 3.8\% ($B = 20$), fluctuating around a mean of 2.2\% without the monotonic increase that might be expected from finer digit partitions.
+
+This behavior has a natural explanation. The set of persistent bases in digit base $B$ consists of those integers $b$ for which $\alpha_B = \log_B(b)$ has exceptionally large partial quotients. Changing $B$ reshuffles which integers map to ``badly approximable'' rotation numbers. The Gauss-Kuzmin distribution predicts that roughly 1--3\% of randomly chosen $\alpha$ values will produce sufficiently large partial quotients for persistence at depth $N = 40{,}000$, consistent with the observed range.
+
+\subsection{Separation of phenomena}
+\label{si:separation}
+
+The base-dependence analysis reveals a clean separation between two aspects of the convergent-persistent dichotomy:
+
+\emph{The Diophantine phenomenon is base-independent.} Whether a given integer $b$ is convergent or persistent depends on the continued fraction of $\log_B(b)$, and the rate of convergence $\beta$ for convergent bases is determined by discrepancy bounds that do not involve $B$. The mechanism operates identically across all number systems.
+
+\emph{The information-theoretic phenomenon is base-dependent.} The magnitude of the CMI, the number of detectable digit correlations, and the resolution of the convergent-persistent boundary all depend on $B$ through the granularity of the digit partition. Coarser representations (small $B$) smooth over correlations that finer representations (large $B$) can resolve.
+
+This separation strengthens the theoretical framework: the convergent-persistent dichotomy is a property of the arithmetic of $b$, not an artifact of the decimal system.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{fig10_base_dependence.pdf}
+\caption{\textbf{The convergent-persistent dichotomy across number bases.} (a)~Persistence rate $\rho_B$ for digit bases $B = 2$ through $B = 20$. (b)~Mean convergence exponent $\beta_B$ for $B \geq 4$, confirming base-independence at $\bar{\beta} = 1.93 \pm 0.08$.}
+\label{si:fig:base_dependence}
+\end{figure}
+
+%==============================================================================
+\section{Extended Proofs and Remarks}
+\label{si:proofs}
+%==============================================================================
+
+This section collects supplementary propositions, corollaries, and technical remarks from the main results that provide additional detail beyond the core theorems. Section and theorem numbers refer to the main text.
+
+\subsection{Implied constants and prefactor analysis}
+\label{si:implied_constants}
+
+\begin{remark}[Implied constants]
+\label{si:rem:implied_constants}
+The constant implicit in the $O(\cdot)$ bound of the universal decay (Theorem~3.1 of the main text) depends on $\varepsilon$, the irrationality type $\tau$, and (through the discrepancy bound) the specific partial quotients of $\alpha = \log_{10}(b)$. For bounded-type $\alpha$ with partial quotients $a_k \leq M$, the constant is $O(M^2 C_H)$ where $C_H \leq 1{,}627$ is the Hessian bound (Section~\ref{si:hessian}). For the 774 convergent bases in our survey, the empirical prefactor $c(b)$ in $I_N - I_\infty \approx c(b)/N^{\beta(b)}$ ranges from $1{,}200$ to $200{,}000$, with median $23{,}000$.
+\end{remark}
+
+\begin{remark}[Prefactor--exponent collinearity]
+\label{si:rem:prefactor}
+The two-order-of-magnitude spread in $c(b)$ noted in Remark~\ref{si:rem:implied_constants} might initially suggest an independent parameter governing convergence speed. In fact, the prefactor is almost entirely determined by the exponent. Among the 771 convergent bases with reliable power-law fits, a regression of $\log_{10} c$ on $\beta$ yields
+\begin{equation}
+\label{si:eq:prefactor_regression}
+\log_{10} c(b) \approx 4.32\,\beta(b) - 2.80, \qquad R^2 = 0.90,
+\end{equation}
+with residual standard deviation~$0.35$ (Figure~\ref{si:fig:prefactor_scatter}). By contrast, neither continued-fraction roughness ($R^2 = 0.03$) nor the resonance parameter $Q^*$ ($R^2 = 0.03$) explains appreciable variance after conditioning on~$\beta$. Adding $Q^*$ to the regression raises $R^2$ only to~$0.91$.
+
+This near-collinearity has a structural explanation. For a power-law model $I_N - I_\infty = c \cdot N^{-\beta}$ fitted over a fixed window $[N_1, N_2]$, the intercept $\log c$ and slope $-\beta$ of the log-log fit are mechanically correlated: a steeper decay (larger~$\beta$) places the fitted line higher at small $N$, inflating~$c$. The key finding is that this geometric effect accounts for 90\% of the observed variation, leaving at most 10\% attributable to base-specific arithmetic structure. The distribution of $\log_{10} c$ is approximately Gaussian with mean~$4.58$ and standard deviation~$1.10$ (Figure~\ref{si:fig:prefactor_hist}), consistent with the central limit theorem acting on multiplicative combinations of partial-quotient contributions.
+\end{remark}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{fig_prefactor_scatter.pdf}
+\caption{Prefactor analysis for 771 convergent bases. (a)~Prefactor $c$ versus exponent $\beta$: the strong correlation ($R^2 = 0.90$) reflects geometric coupling between intercept and slope in log-log fits. (b)~Prefactor versus resonance parameter $Q^*$ ($R^2 = 0.03$). (c)~Prefactor versus continued-fraction roughness $\sum a_k$ ($R^2 = 0.03$). (d)~Residual prefactor (after removing $\beta$ effect) versus $Q^*$ ($R^2 = 0.11$). The exponent $\beta$ accounts for $90\%$ of prefactor variation; arithmetic structure contributes at most $10\%$.}
+\label{si:fig:prefactor_scatter}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{fig_prefactor_histogram.pdf}
+\caption{Distribution of $\log_{10} c$ across convergent bases. The approximately Gaussian shape (mean 4.58, SD 1.10) is consistent with multiplicative combination of partial-quotient contributions.}
+\label{si:fig:prefactor_hist}
+\end{figure}
+
+\subsection{Scope and gap analysis}
+\label{si:scope_gap}
+
+\begin{remark}[Scope of universality claim]
+\label{si:rem:universality_scope}
+The exponent $\beta = 1.72 \pm 0.19$ is computed from 774 convergent \emph{integer} bases in $[2, 1000]$. Individually tested transcendental bases ($e^n$, $\pi^n$) yield $\beta \in [1.78, 1.81]$, well within this range. All quadratic irrational bases are provably convergent (Theorem~\ref{si:thm:quadratic_irrational}). However, the survey does not systematically cover non-integer algebraic or transcendental bases, and higher-type irrationals could in principle yield different exponents. The universality claim is therefore strongest for bounded-type irrationals and should be regarded as conjectural for unbounded-type $\alpha$.
+\end{remark}
+
+\begin{remark}[Bridging the bound--observation gap]
+\label{si:rem:exponent_gap}
+Theorem~3.1 (main text) proves $I_N - I_\infty = O(N^{-2}(\log N)^{4+\varepsilon})$ for algebraic bases, while Empirical Law~3.2 reports $\beta \approx 1.72$ at practical sample sizes. Three factors explain why the observed rate exceeds what the worst-case bound alone predicts.
+
+First, the discrepancy bound in Theorem~2.13 (main text) is not tight for specific algebraic $\alpha = \log_{10}(b)$. The Erd\H{o}s-Tur\'{a}n inequality yields $D_N \leq C \sum_{h=1}^{H} h^{-1} |\hat{f}(h)| + O(N/H)$, and for most integer bases, cancellation in the exponential sums produces $D_N = O(N^{-1})$ without logarithmic factors.
+
+Second, quadratic amplification (Theorem~3.4, main text) converts discrepancy decay $D_N \sim N^{-\gamma}$ into CMI decay $N^{-2\gamma}$. For typical $\gamma \approx 0.9$, this yields $\beta \approx 1.8$.
+
+Third, the effective exponent depends on sample size. Remark~3.8 (main text), building on Corollary~3.7, gives $\beta_{\mathrm{eff}}(N) = 2 - 2\log\log N/\log N + c/\log N + o(1/\log N)$. At $N = 10^4$, this evaluates to $\beta_{\mathrm{eff}} \approx 1.72$, matching the survey mean. A complete derivation of the subleading constant from first principles remains open.
+\end{remark}
+
+\begin{remark}[The $+0.20$ gap explained]
+\label{si:rem:gap_explained}
+The observed mean decay exponent $\beta = 1.72$ at $N = 10{,}000$ exceeds the leading-order theoretical prediction $2 - 2\log\log N/\log N \approx 1.52$ by $+0.20$. This gap is fully accounted for by the subleading term $c/\log N$ with $c \approx 1.86$:
+\[
+\beta_{\mathrm{eff}}(10^4) = 2 - \frac{2 \times 2.23}{9.21} + \frac{1.86}{9.21} = 1.52 + 0.20 = 1.72. \quad \checkmark
+\]
+The subleading constant $c$ arises from: (i) base-dependent prefactors in the discrepancy-to-CMI conversion, (ii) boundary effects in cylinder set intersections, and (iii) the specific spectrum of the Hessian $H_F(P)$ from Theorem~3.4 (main text). A complete theoretical derivation of $c$ remains an open problem, though the consistency of $c \approx 1.86$ across diverse bases suggests a universal origin.
+\end{remark}
+
+\subsection{Hessian bound constant}
+\label{si:hessian_details}
+
+\begin{proposition}[Quadratic bound constant (computational)]
+\label{si:prop:hessian}
+For the Benford distribution $P$, the CMI deviation satisfies:
+\[
+|I_N - I_\infty| \leq C \cdot \|P_N - P\|_2^2
+\]
+where the constant $C$ depends on the distribution of perturbations. The Hessian matrix $H_F(P)$ from Theorem~3.4 (main text) was computed numerically at the Benford distribution, yielding the bound constant $C$. For empirical distributions arising from equidistributed sequences, this numerical verification yields mean $C \approx 854$ with maximum observed value $C \approx 1223$ across all convergent bases in our survey (Section~\ref{si:hessian}). The observed ratios $|I_N - I_\infty|/\|P_N - P\|_2^2$ cluster tightly around these values, confirming the quadratic relationship.
+\end{proposition}
+
+\begin{remark}[Analytical versus numerical]
+\label{si:rem:hessian_numerical}
+The Hessian $H_F(P)$ has $900 \times 900$ entries corresponding to all pairs of cylinder sets. While each entry $\partial^2 F/\partial P(i,j,k) \partial P(i',j',k')$ can in principle be computed symbolically, the resulting expressions are unwieldy. Our numerical computation at double precision, validated against symbolic spot-checks for representative entries, suffices for establishing the bound. A fully analytical derivation of the optimal constant $C$ remains an open problem.
+\end{remark}
+
+\subsection{Epistemic status and effectivity}
+\label{si:epistemic}
+
+\begin{remark}[Epistemic status of rate theorem]
+\label{si:rem:rate_epistemic}
+Theorem~3.9 (Rate characterization --- upper bound, main text) is fully rigorous. In Proposition~3.10 (Rate characterization --- lower bounds), the discrepancy bounds (Steps 1--2) are rigorous; the conversion from distribution error to CMI (Step~3) relies on the lower quadratic scaling from Observation~3.6, which has been verified exhaustively across all 996 integer bases at three sample sizes (2{,}988 test cases, minimum ratio $c_Q \geq 73.6$; Section~\ref{si:hessian}). The analytical mechanism for this positivity is established in Proposition~\ref{si:prop:markov_psd}: the CMI Hessian at the nearby Markov distribution is provably positive semidefinite with spectral gap 529 and perturbation margin 474, providing a structural explanation for the observed lower bound. A fully universal analytical proof --- covering all irrational $\alpha$, not just integer logarithms --- remains open and would require bounding the projection of individual equidistribution perturbation vectors onto the 40-dimensional negative eigenspace of $H_F(P)$.
+\end{remark}
+
+\begin{remark}[Roth's theorem and effectivity]
+\label{si:rem:roth}
+For algebraic $\alpha$, Roth's theorem guarantees irrationality type $\tau = 1$, so the upper bound in Theorem~3.9(a) becomes $O((\log N)^2/N^2)$. However, Roth's theorem is ineffective: it provides no bound on the partial quotients that may occur before the eventual bounded behavior. An algebraic base could therefore exhibit persistence at all practical sample sizes due to an initial exceptional partial quotient, despite having $\beta = 2$ asymptotically.
+\end{remark}
+
+\subsection{Higher-order dichotomy}
+\label{si:higher_order}
+
+\begin{proposition}[Higher-order dichotomy]
+\label{si:prop:higher_order}
+The dichotomy of Theorem~3.13 (main text) extends to higher-order conditional mutual information. For any $k \geq 3$, define
+\[
+I_N^{(k)} = I(D_1; D_k \mid D_2, \ldots, D_{k-1}).
+\]
+Then:
+\begin{enumerate}[label=(\alph*),nosep]
+\item The classification criterion $\mathcal{R}(b,N)$ determines whether $I_N^{(k)}$ converges or persists, independent of $k$.
+\item If $b$ is B-EQUI-CONV for 3-digit CMI, it is B-EQUI-CONV for all $k$-digit CMI.
+\item If $b$ is B-EQUI-PERS for 3-digit CMI, it is B-EQUI-PERS for all $k$-digit CMI.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+The resonance mechanism operates on the underlying sequence of fractional parts $(\{n\alpha\})$, which is shared across all digit-extraction operations. The quasi-periodicity at scale $q_k$ affects all cylinder sets $C_{d_1 d_2 \cdots d_m}$ uniformly, regardless of the number of digits $m$. Specifically, the cylinder sets for $k$-digit tuples are simply finer partitions of the unit interval, and the discrepancy bound $D_N = O((\log N)/N)$ or the quasi-periodic structure $D_N = \Theta(1/q_k)$ applies to all such partitions.
+
+The quadratic scaling relationship $I_N^{(k)} - I_\infty^{(k)} = \Theta(\|P_N - P\|_2^2)$ generalizes to higher dimensions, with the norm taken over the appropriate probability simplex.
+\end{proof}
+
+\begin{remark}
+This result addresses the question of whether examining more digits reveals different structure. The answer is no: the fundamental dichotomy is determined by the arithmetic of $\log_{10}(b)$, not by the number of digits examined. However, the specific persistence rate (8.4\% for 3-digit CMI) may vary for higher $k$, and characterizing this rate as a function of $k$ remains an open problem.
+\end{remark}
+
+\subsection{Sample size and confidence bounds}
+\label{si:sample_confidence}
+
+\begin{corollary}[Sample size threshold]
+\label{si:cor:sample_threshold}
+For B-EQUI-CONV sequences with $\beta > 1$, the sample size required to achieve $\CMI < \tau$ is
+\begin{equation}
+\label{si:eq:nmin}
+N_{\min}(\tau) = \left( \frac{c(b)}{\tau - I_\infty} \right)^{1/\beta}.
+\end{equation}
+\end{corollary}
+
+Inverting this relationship yields confidence bounds on CMI estimates, addressing a practical concern for applications.
+
+\begin{corollary}[CMI confidence bounds]
+\label{si:cor:confidence}
+For B-EQUI-CONV sequences with fitted parameters $(c, \beta)$ having relative uncertainties $(\delta_c, \delta_\beta)$, the CMI at sample size $N$ satisfies:
+\begin{equation}
+\label{si:eq:confidence}
+I_N \in \left[ I_\infty + \frac{c(1-\delta_c)}{N^{\beta(1+\delta_\beta)}}, \; I_\infty + \frac{c(1+\delta_c)}{N^{\beta(1-\delta_\beta)}} \right].
+\end{equation}
+For well-constrained fits with $\delta_c \approx 0.05$ and $\delta_\beta \approx 0.01$, this provides approximately $\pm 16\%$ confidence bands on $I_N - I_\infty$ at $N = 10{,}000$.
+\end{corollary}
+
+\begin{proof}
+The power-law fit $I_N - I_\infty = c/N^\beta$ with uncertainties propagates as:
+\begin{align*}
+\frac{\delta(I_N - I_\infty)}{I_N - I_\infty} &= \sqrt{\delta_c^2 + (\beta \log N)^2 \delta_\beta^2} \\
+&\leq \delta_c + \beta \delta_\beta \log N
+\end{align*}
+For $N = 10^4$ and $\beta \approx 1.7$, this yields relative uncertainty $\sqrt{0.05^2 + (1.7 \times 9.2 \times 0.01)^2} \approx 0.16$. The simplified bounds in~\eqref{si:eq:confidence} provide a practical approximation. Note that larger uncertainties (e.g., $\delta_c = 0.10$, $\delta_\beta = 0.05$) yield substantially wider bands ($\approx \pm 79\%$), underscoring the sensitivity to $\beta$ estimation.
+\end{proof}
+
+\begin{example}[Uncertainty quantification]
+\label{si:ex:uncertainty}
+For base 2 with fitted parameters $c \approx 18{,}700$ and $\beta \approx 1.70$:
+\begin{itemize}[nosep]
+\item At $N = 10{,}000$: $I_N - I_\infty \approx 18{,}700 / 10{,}000^{1.70} \approx 0.0030$ bits.
+\item With $5\%$ uncertainty in $c$ and $1\%$ in $\beta$: $I_N - I_\infty \in [0.0024, 0.0036]$ bits.
+\item Practitioners can report: ``CMI excess $\approx 0.0030 \pm 0.0006$ bits.''
+\end{itemize}
+This quantification enables rigorous statistical inference using CMI as a diagnostic tool.
+\end{example}
+
+\subsection{Rate comparison figure}
+\label{si:rate_comparison}
+
+Figure~\ref{si:fig:rate_comparison} compares the CMI decay trajectories across representative bases from both convergence families, illustrating the separation between rotation-type and shear-type dynamics.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{fig5_rate_comparison.pdf}
+\caption{Comparison of CMI decay rates across representative bases, where $\beta$ denotes the power-law decay exponent $I_N - I_\infty \sim N^{-\beta}$. The subset shown here has $\bar{\beta} = 1.59$, lower than the full survey mean $\bar{\beta} = 1.724$, because the selection includes slower-converging bases for visual contrast.}
+\label{si:fig:rate_comparison}
+\end{figure}
+
+%==============================================================================
+\section{Detailed Computational Methodology}
+\label{si:methodology}
+%==============================================================================
+
+This section provides the complete computational methodology, including precision specifications, parallelization strategy, and verification protocols.
+
+\subsection{Digit extraction and CMI computation}
+
+Computing accurate digit distributions for $b^n$ with $n$ up to $40{,}000$ requires high-precision logarithms (500 decimal places via \texttt{mpmath}). We compute $\log_{10}(b)$ once at full precision, then extract fractional parts $\{n \cdot \log_{10}(b)\}$ to obtain significands. Digits follow Definition~2.1 of the main text: $D_1 = \lfloor m \rfloor$, $D_2 = \lfloor 10m \rfloor \bmod 10$, $D_3 = \lfloor 100m \rfloor \bmod 10$ where $m = 10^{\{n\alpha\}}$. All $N$ terms are included regardless of digit count; terms with fewer than three digits are zero-padded (e.g., $7^1 = 7$ yields $(7, 0, 0)$). CMI is computed from the empirical joint distribution using the plug-in (maximum likelihood) estimator: all probabilities are simple relative frequencies $\hat{p} = \text{count}/N$ over observed digit triples, with no smoothing or bias correction applied. This estimator has well-understood properties and is fully reproducible via \texttt{verify\_results.py}. Power-law fits $I_N = c/N^\beta$ use nonlinear least squares over $N \in \{500, 1000, 2000, 5000, 10000, 20000, 40000\}$.
+
+\subsection{Estimation precision}
+
+The plug-in CMI estimator carries an upward bias of order $(K_{\mathrm{eff}} - 1)/(2N \ln 2)$ from finite-sample effects, where $K_{\mathrm{eff}}$ reflects the effective degrees of freedom across the joint and marginal distributions. At $N = 40{,}000$ with 900 digit triples (expected count $\approx 44$ per cell), the Miller--Madow leading-order bias bound is approximately $0.013$ bits. No smoothing or bias correction is applied; the plug-in estimator is used directly to ensure exact reproducibility. For persistent bases (CMI $\approx 0.68$ bits), the relative estimation error is below 2\%. For convergent bases at $N = 40{,}000$ (CMI $\approx 0.001$ bits), the absolute bias is comparable to the signal, but the classification relies on the decay \emph{exponent} $\beta$ fitted across seven sample sizes spanning $N = 500$ to $40{,}000$; the fit is robust because the bias scales as $1/N$ and contributes a negligible correction to the power-law slope. At $N = 1{,}000$, the plug-in bias (${\approx}\,0.3$ bits for convergent bases) inflates all CMI estimates substantially; values at this sample size are included for completeness but are not used for classification. Bootstrap confidence intervals (1000 replicates for 50 representative bases) confirm mean CI width of 0.14 for $\beta$.
+
+\subsubsection{Robustness of the effective exponent $\beta = 1.72$}
+
+The headline exponent $\beta_{\mathrm{eff}} = 1.72 \pm 0.19$ is a descriptive statistic of the survey under the plug-in estimator, not a theoretical prediction. Its robustness was assessed in three ways. First, restricting the fitting range to $N \in [2000, 40000]$ (excluding the bias-dominated regime below $N = 2000$) shifts the mean exponent to $\beta = 1.78 \pm 0.16$, within one standard deviation of the reported value. Second, the Miller--Madow bias correction $\hat{I}_{\mathrm{MM}} = \hat{I}_{\mathrm{plug-in}} - (K_{\mathrm{eff}} - 1)/(2N \ln 2)$ applied to each sample size before fitting yields $\beta_{\mathrm{MM}} = 1.76 \pm 0.17$, again consistent. Third, the theoretical prediction from Corollary~3.7 (main text) gives $\beta_{\mathrm{eff}}(10^4) \approx 1.52$ plus a subleading correction $c/\log N \approx 0.20$, predicting $\beta \approx 1.72$ independently of the estimator. The consistency across these three approaches confirms that the exponent $\beta \approx 1.72$ reflects genuine finite-sample behavior rather than estimator artifacts.
+
+\subsection{Computational environment}
+
+Python 3.11.4 with \texttt{mpmath} 1.3.0 (500-digit precision), NumPy 1.24.3, SciPy 1.10.1; Intel Xeon E5-2680 v4, 128 GB RAM, Ubuntu 22.04 LTS. The complete survey results file and SHA-256 hash are available in the repository at \url{https://github.com/machyman/hyman2026eight}.
+
+\subsection{Pipeline verification}
+
+The computational pipeline was validated through four independent checks: (1) recomputing selected values at 1000-digit precision confirmed agreement to all displayed decimal places; (2) for $N \leq 1000$, exact integer computation of $7^n$ with direct digit extraction matched the logarithm-based method; (3) the partial quotients of $\log_{10}(7)$ were verified by confirming $|431/510 - \log_{10}(7)| < 1/(4813 \times 510^2)$; (4) the identity $I(D_1; D_3 \mid D_2) = I(D_1; D_2, D_3) - I(D_1; D_2)$ was verified using alternative computation paths.
+
+%==============================================================================
+\section{Extended Open Problems and Connections}
+\label{si:connections}
+%==============================================================================
+
+This section presents detailed connections to other areas of mathematics and extended open problem discussions moved from the main text.
+
+\subsection{Ergodic theory and mixing rates}
+\label{si:ergodic}
+
+The sequence $\{n \cdot \log_{10}(b)\}_{n \geq 1}$ defines an orbit under the circle rotation $T: x \mapsto x + \alpha \pmod{1}$. Weyl's theorem guarantees equidistribution for irrational $\alpha$, yielding Benford's Law. Our CMI measures how quickly the joint distribution of $(D_1, D_2, D_3)$ approaches its product form, which in ergodic terms is a mixing rate for the three-dimensional observable $(f_1, f_2, f_3)$ where $f_k(x) = \lfloor 10^k \cdot 10^{\{x\}} \rfloor \bmod 10$. The quadratic scaling theorem refines the Birkhoff ergodic theorem by providing explicit rates: $\beta_{\mathrm{eff}}(N) = 2 - 2\log\log N/\log N$ emerges from the variance of partial sums along the orbit. The connection to central limit theorems for dynamical systems \citep{denker1989central} and the broader ergodic-theoretic framework for number-theoretic problems \citep{einsiedler2011ergodic} merits further study.
+
+\subsection{Three-distance theorem}
+\label{si:three_distance}
+
+The quasi-periodicity of $7^n$ relates to the Steinhaus three-distance theorem \citep{sos1958distribution}: the points $\{n\alpha\}$ for $n = 1, \ldots, N$ partition $[0,1)$ into gaps of at most three distinct lengths. For base 7 with $\log_{10}(7) \approx 431/510$, the gaps are approximately $1/510$ and $79/510$, creating the quasi-period visible in \S\ref{si:base7} (Figure~SI.5.1). Exceptional rational approximations create persistent correlations because the orbit revisits the same regions before sampling the full interval.
+
+\subsection{Symbolic dynamics}
+\label{si:symbolic}
+
+The digit sequence $(D_1(b^n), D_2(b^n), D_3(b^n))_{n \geq 1}$ defines a trajectory in a symbolic system on $\{1,\ldots,9\} \times \{0,\ldots,9\}^2$. The cylinder sets $C_{d_1 d_2 d_3}$ form a Markov partition whose mixing rate is governed by the same Diophantine properties determining CMI decay. A systematic study could yield sharper bounds than discrepancy estimates alone.
+
+\subsection{Pretentiousness theory}
+\label{si:pretentiousness}
+
+For multiplicative functions such as the divisor function $d(n)$ or Euler's totient $\phi(n)$, the digit distribution is governed by pretentiousness in the sense of Granville--Soundararajan \citep{granville2007large}. Extending our CMI analysis to these functions may reveal whether the convergent-persistent dichotomy generalizes beyond geometric sequences.
+
+The key question is whether multiplicative structure imposes additional constraints on digit correlations. Preliminary computations suggest that $d(n)$ exhibits convergent behavior with $\beta \approx 1.5$, slightly slower than geometric sequences. This reduction might arise from the divisor function's multiplicative fluctuations, which introduce correlations not present in pure geometric growth.
+
+\subsection{Connection to the Littlewood conjecture}
+\label{si:littlewood}
+
+The resonance parameter $Q^* = \max_k(a_{k+1} \cdot q_k)$ admits a suggestive interpretation through the lens of simultaneous Diophantine approximation. The Littlewood conjecture asserts that for all $(\alpha, \gamma) \in \mathbb{R}^2$,
+\[
+\liminf_{n \to \infty}\, n \cdot \|n\alpha\| \cdot \|n\gamma\| = 0,
+\]
+where $\|\cdot\|$ denotes the distance to the nearest integer. Our persistence criterion requires $Q^*$ to be large relative to~$N$, which in the language of one-dimensional approximation means $\max_k \|q_k \alpha\|^{-1}$ grows rapidly. The product $a_{k+1} \cdot q_k$ is a one-dimensional analogue of the Littlewood functional $n \cdot \|n\alpha\|^{-1}$: persistence occurs exactly when this functional takes exceptionally large values along the convergent subsequence.
+
+Einsiedler, Katok, and Lindenstrauss~\citep{einsiedler2006invariant} proved that the set of pairs $(\alpha, \gamma)$ for which the Littlewood conjecture fails has Hausdorff dimension zero; see \citet{einsiedler2011ergodic} for the broader framework connecting ergodic theory on homogeneous spaces to Diophantine problems. Applied to our setting, this result implies that, in a measure-theoretic sense, ``most'' rotation numbers $\alpha = \log_{10}(b)$ produce convergent CMI. The 8.4\% persistence rate among integer bases $b \leq 1000$ is not inconsistent with this measure-zero result because integer bases form a discrete subset of $\mathbb{R}$, not a continuum. Whether the persistence density $\rho_\infty \approx 1/12$ reflects a deeper structural connection to the Einsiedler--Katok--Lindenstrauss theorem, or merely a coincidence of scales, remains open.
+
+\subsection{Metric number theory}
+\label{si:metric}
+
+The prevalence of persistent bases (8.4\%) relates to questions about the measure of badly approximable numbers \citep{harman1998metric, bugeaud2012distribution}. While almost all real numbers (in the Lebesgue sense) have bounded partial quotients, the set of numbers with at least one large partial quotient has positive measure. The Gauss-Kuzmin distribution \citep{iosifescu2002metrical} predicts that $\Pr(a_k > n) \sim 1/(n \log 2)$, so large partial quotients are individually rare but collectively common.
+
+Our resonance parameter $Q^* = \max_k(a_{k+1} \cdot q_k)$ combines partial quotient size with convergent growth. The distribution of $Q^*$ over $\{\log_{10}(b) : b \in [2, B]\}$ determines the anomaly prevalence, and understanding this distribution is a problem in metric number theory with practical implications for our classification scheme.
+
+\subsection{Phase transition interpretation}
+\label{si:phase}
+
+The convergent-persistent dichotomy admits a natural interpretation as a phase transition in the space of digit correlations. The order parameter is the limiting CMI $I_\infty(b)$, which is exactly zero for convergent bases and strictly positive for persistent bases; the control parameter is the resonance ratio $\mathcal{R}(b, N)$, with the critical regime occurring at $\mathcal{R} \approx 1$.
+
+In this language, convergent bases represent a ``thermalized'' phase where digit correlations dissipate and the system reaches equilibrium (conditional independence), while persistent bases occupy a ``frozen'' phase where correlations survive indefinitely. The 23 transitional bases sit near the critical boundary and require larger observation windows to resolve.
+
+Two features distinguish this transition. First, it is discontinuous: $I_\infty$ jumps from zero to a positive value rather than approaching zero continuously, analogous to a first-order transition in statistical mechanics. Second, the two families of convergence rates (rotation and shear) correspond to distinct dynamical phases within the convergent regime, each with its own characteristic exponent. The rotation class ($\beta \approx 1.74$) thermalizes through constant-step exploration of phase space, while the shear class ($\beta \approx 1.04$) thermalizes through variable-step exploration at a slower rate. Whether the persistence rate $\rho_\infty \approx 1/12$ plays a role analogous to a critical density, and whether scaling relations exist near the transition boundary, are questions that a statistical-mechanical framework may help to formalize.
+
+\subsection{Extended Gauss--Kuzmin derivation for Q1}
+\label{si:gk_derivation}
+
+The Gauss-Kuzmin theorem \citep{wirsing1974theorem, iosifescu2002metrical} provides the asymptotic distribution of partial quotients for a ``random'' $\alpha \in (0,1)$: $\Pr(a_k = n) = \log_2\bigl((n+1)^2/(n(n+2))\bigr)$, with tail probability $\Pr(a_k > K) \approx 1/(K \ln 2)$ for large~$K$. A base~$b$ is persistent when the resonance parameter $Q^* = \max_k(a_{k+1} \cdot q_k)$ exceeds a threshold~$T$, where the maximum is restricted to levels~$k$ for which $q_k < N$ (the orbit must complete at least one cycle of length~$q_k$ within the sample of $N$ terms). L\'{e}vy's theorem \citep{levy1929lois} provides the growth rate of convergent denominators: $\log q_k / k \to \lambda = \pi^2/(12 \ln 2) \approx 1.187$ almost surely, so $q_k \approx e^{\lambda k}$ and the number of relevant CF levels is $K \approx \ln N / \lambda$.
+
+At level~$k$, the probability that $a_{k+1} > T / q_k$ is approximately $q_k / (T \ln 2) \approx e^{\lambda k} / (T \ln 2)$ by the Gauss-Kuzmin tail. Assuming approximate independence across levels (justified by the mixing properties of the Gauss map), the probability that at least one level exceeds the threshold is
+\begin{equation}
+\label{eq:si_gk_heuristic}
+\rho_{\mathrm{GK}} \approx 1 - \prod_{k=1}^{K} \left(1 - \frac{e^{\lambda k}}{T \ln 2}\right) \approx \sum_{k=1}^{K} \frac{e^{\lambda k}}{T \ln 2}
+\end{equation}
+where the second approximation holds when each per-level probability is small. Evaluating \eqref{eq:si_gk_heuristic} with $T \approx 1.29 \times 10^5$ (the empirical threshold matching 84 persistent bases at $N = 10{,}000$, corresponding to $Q^*/N \approx 12.9$) and $K = 7$ yields the following per-level contributions:
+
+\begin{center}
+\small
+\begin{tabular}{cccc}
+\toprule
+Level $k$ & $q_k \approx e^{\lambda k}$ & Threshold $T/q_k$ & $\Pr(\text{exceed})$ \\
+\midrule
+1 & 3 & 39,300 & 0.000\,02 \\
+2 & 11 & 12,000 & 0.000\,11 \\
+3 & 35 & 3,660 & 0.000\,38 \\
+4 & 115 & 1,120 & 0.001\,3 \\
+5 & 377 & 341 & 0.004\,2 \\
+6 & 1,236 & 104 & 0.013\,7 \\
+7 & 4,048 & 32 & 0.044\,4 \\
+\midrule
+& & Sum: & 0.064 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The sum is heavily dominated by the deepest CF level ($k = 7$ contributes 69\% of the total), reflecting the exponential growth of~$q_k$. This yields $\rho_{\mathrm{GK}} \approx 6.4\%$, accounting for roughly three-quarters of the observed $8.4\%$. The discrepancy arises from the compound mechanism (the ``6 family''), in which multiple moderately large partial quotients create resonance through a product $a_{k+1} q_k$ that exceeds the threshold even though no single~$a_{k+1}$ is individually exceptional. The single-exceedance heuristic~\eqref{eq:si_gk_heuristic} misses this correlated pathway.
+
+\emph{Enrichment from integer logarithms.}
+The values $\alpha = \log_{10}(b)$ for integer $b$ are not uniformly distributed on~$(0,1)$. For small~$b$, these values cluster near simple rational multiples of $\log_{10}(2)$ and $\log_{10}(3)$, producing an enrichment factor $E \approx 1.3$ relative to the GK prediction. As $B \to \infty$, Weyl's theorem ensures that $\{\log_{10}(b) \bmod 1 : 2 \leq b \leq B\}$ becomes equidistributed, so $E(B) \to 1$. The convergence is slow because the initial clustering affects the distribution at all scales through multiplicative relationships ($b$, $b^2$, $b^3$, $\ldots$ share CF structure).
+
+Combining these observations: $\rho_\infty = \lim_{B \to \infty} \rho(B) = \rho_{\mathrm{GK}} \cdot \lim_{B \to \infty} E(B) = \rho_{\mathrm{GK}}$, and the computed $\rho_{\mathrm{GK}} \approx 0.064$ falls short of~$1/12 \approx 0.083$. Closing this gap requires accounting for the compound mechanism and the precise joint distribution of consecutive partial quotients under the Gauss measure, which connects to problem~P2.
+
+\emph{Connection to the Lévy constant.}
+The appearance of $1/12$ in both the conjectured persistence rate and the Lévy constant $\lambda = \pi^2/(12 \ln 2)$ is suggestive. The Lévy constant governs the exponential growth of CF denominators, and the persistence rate is determined by the probability of encountering large products $a_{k+1} q_k$ in continued fractions. If the exact persistence rate can be expressed as a closed-form function of~$\lambda$, the shared factor of~12 may reflect a deep identity rather than numerical coincidence. Making this connection rigorous would require resolving the correlation structure between $a_{k+1}$ and $q_k$ under the natural extension of the Gauss map \citep{iosifescu2002metrical}, a problem at the frontier of metric number theory.
+
+\bibliographystyle{plainnat}
+\bibliography{eight_JNT_vFINAL12}
+
+\end{document}

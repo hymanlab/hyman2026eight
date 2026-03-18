@@ -1,0 +1,30 @@
+{
+  "lemma1_proved": true,
+  "lemma1_lambda_min_plus": 529.1447,
+  "lemma1_null_dim": 180,
+  "lemma3_proved": true,
+  "lemma3_diff_norm": 55.3832,
+  "lemma3_margin": 473.7615,
+  "lemma2_status": "PARTIAL - subspace approach fails (dim=899), individual verification succeeds",
+  "exhaustive_verification": {
+    "bases_tested": 996,
+    "N_values": [
+      5000,
+      10000,
+      20000
+    ],
+    "total_cases": 2988,
+    "all_positive": true,
+    "min_cQ": 73.5879,
+    "min_cQ_base": 631,
+    "min_cQ_N": 5000
+  },
+  "equidist_subspace_dim": 899,
+  "equidist_subspace_note": "Spans full simplex tangent space - no restricted subspace exists",
+  "hessian_P_negative_evals": 40,
+  "hessian_P_max_neg_magnitude": 7.846,
+  "linear_term_max_ratio": 0.0098,
+  "original_proof_architecture": "FAILS - equidist subspace is full space",
+  "revised_architecture": "Analytical framework (Markov PSD) + exhaustive computational verification",
+  "recommendation": "Option B: write up exhaustive verification + analytical framework"
+}
